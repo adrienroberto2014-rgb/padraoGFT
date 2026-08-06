@@ -22,22 +22,22 @@ export interface UserPermissions {
 
 const DEFAULT_PERMISSIONS: Record<string, UserPermissions> = {
   admin: {
-    dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: true, users: true, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true
   },
   tenant_admin: {
-    dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: true, users: true, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true
   },
   receptionist: {
-    dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: false, users: false, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: false, users: false, checkin: true, reports: true
   },
   professor: {
-    dashboard: true, students: true, finance: false, inventory: false, classes: true, settings: false, users: false, checkin: true, reports: false
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false
   },
   user: {
-    dashboard: false, students: false, finance: false, inventory: false, classes: false, settings: false, users: false, checkin: false, reports: false
+    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: false, reports: false
   },
   checkin_tablet: {
-    dashboard: false, students: false, finance: false, inventory: false, classes: false, settings: false, users: false, checkin: true, reports: false
+    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false
   }
 };
 
@@ -114,8 +114,7 @@ const SUPER_ADMIN_EMAILS = [
   "rodrigues.ueslei@gmail.com",
   "rodrigues.ueslei02@gmail.com",
   "ueslei.rodrigues@gmail.com",
-  "adrienroberto2014@gmail.com",
-  "balcaogfteamlimeira@gmail.com"
+  "adrienroberto2014@gmail.com"
 ];
 
 const CHECKIN_TABLET_EMAILS = [
@@ -133,6 +132,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [licenseStatus, setLicenseStatus] = useState<'active' | 'blocked' | 'pending' | 'none'>('none');
   const [gymInfo, setGymInfo] = useState<{ name: string; slug: string; isExternal: boolean; config?: any; } | null>(null);
   const [licenseLoading, setLicenseLoading] = useState(false);
+  const [isLicenseOwner, setIsLicenseOwner] = useState(false);
   const unsubRoleDocRef = React.useRef<(() => void) | null>(null);
   const unsubLicenseDocRef = React.useRef<(() => void) | null>(null);
   const unsubGymSlugRef = React.useRef<(() => void) | null>(null);
@@ -178,14 +178,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             config: license.externalFirebaseConfig
           });
           setLicenseStatus('active');
+          const isOwnerByEmail = !!user?.email && snapshot.docs[0].id === user.email.toLowerCase().trim();
+          setIsLicenseOwner(isOwnerByEmail);
         } else {
           setGymInfo(null);
           setLicenseStatus('none');
+          setIsLicenseOwner(false);
         }
         setLicenseLoading(false);
       }, (err) => {
         handleFirestoreError(err, OperationType.LIST, 'licenses');
         setLicenseLoading(false);
+        setIsLicenseOwner(false);
       });
     };
 
@@ -207,20 +211,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             config: license.externalFirebaseConfig
           });
           setLicenseStatus(license.status || 'active');
+          setIsLicenseOwner(true);
         } else {
           setGymInfo(null);
           setLicenseStatus('none');
+          setIsLicenseOwner(false);
         }
         setLicenseLoading(false);
       }, (err) => {
         handleFirestoreError(err, OperationType.GET, `licenses/${licenseId}`);
         setLicenseLoading(false);
+        setIsLicenseOwner(false);
       });
     } else {
       console.log("AuthContext: No slug and user is super admin or null. clearing gym info.");
       setLicenseLoading(false);
       setGymInfo(null);
       setLicenseStatus('none');
+      setIsLicenseOwner(false);
     }
 
     return () => {
@@ -293,6 +301,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsApproved(false);
         setLicenseStatus('none');
         setGymInfo(null);
+        setIsLicenseOwner(false);
       }
     });
 
@@ -446,8 +455,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user, gymInfo?.config?.apiKey, tenantDb, licenseLoading, gymSlug, licenseStatus]); // Use more specific dependencies
 
-  const isLicenseOwner = licenseStatus === 'active';
-  const isAdmin = role === 'admin' || role === 'tenant_admin' || isSuperAdmin || isLicenseOwner;
+  const isCheckInTablet = role === 'checkin_tablet' || (!!user?.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase()));
+  const isAdmin = (role === 'admin' || role === 'tenant_admin' || isSuperAdmin || isLicenseOwner) && !isCheckInTablet;
   const isApprovedFinal = isApproved || isSuperAdmin || isLicenseOwner;
 
   useEffect(() => {
@@ -555,7 +564,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isSuperAdmin,
       isReceptionist: role === 'receptionist', 
       isProfessor: role === 'professor', 
-      isCheckInTablet: role === 'checkin_tablet' || (!!user?.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase())),
+      isCheckInTablet,
       licenseStatus,
       gymInfo,
       tenantDb,

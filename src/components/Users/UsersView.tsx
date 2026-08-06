@@ -23,12 +23,12 @@ const AVAILABLE_PERMISSIONS = [
 ];
 
 const DEFAULT_ROLES = [
-  { id: 'admin', name: 'Administrador', isStandard: true, defaultPermissions: { dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: true, users: true, checkin: true, reports: true } },
-  { id: 'tenant_admin', name: 'Admin do Sistema', isStandard: true, defaultPermissions: { dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: true, users: true, checkin: true, reports: true } },
-  { id: 'receptionist', name: 'Recepção', isStandard: true, defaultPermissions: { dashboard: true, students: true, finance: true, inventory: true, classes: true, settings: false, users: false, checkin: true, reports: true } },
-  { id: 'professor', name: 'Professor', isStandard: true, defaultPermissions: { dashboard: true, students: true, finance: false, inventory: false, classes: true, settings: false, users: false, checkin: true, reports: false } },
-  { id: 'user', name: 'Aluno', isStandard: true, defaultPermissions: { dashboard: false, students: false, finance: false, inventory: false, classes: false, settings: false, users: false, checkin: false, reports: false } },
-  { id: 'checkin_tablet', name: 'Tablet Check-in', isStandard: true, defaultPermissions: { dashboard: false, students: false, finance: false, inventory: false, classes: false, settings: false, users: false, checkin: true, reports: false } }
+  { id: 'admin', name: 'Administrador', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true } },
+  { id: 'tenant_admin', name: 'Admin do Sistema', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true } },
+  { id: 'receptionist', name: 'Recepção', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: false, users: false, checkin: true, reports: true } },
+  { id: 'professor', name: 'Professor', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false } },
+  { id: 'user', name: 'Aluno', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: false, reports: false } },
+  { id: 'checkin_tablet', name: 'Tablet Check-in', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false } }
 ];
 
 export const UsersView = () => {

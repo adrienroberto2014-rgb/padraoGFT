@@ -16,7 +16,8 @@ import {
   CreditCard,
   User as UserIcon,
   ShieldCheck,
-  Link
+  Link,
+  Check
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { cn, normalizeBeltName } from '../../utils/formatters';
@@ -26,6 +27,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import * as XLSX from 'xlsx';
 import { useBelts } from '../../application/hooks/useBelts';
+import { useBeltCategories } from '../../application/hooks/useBeltCategories';
 import { useSettings } from '../../application/hooks/useSettings';
 import { useBackups } from '../../application/hooks/useBackups';
 
@@ -48,15 +50,26 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
   const [isGeneratingBackupLocal, setIsGeneratingBackupLocal] = useState(false);
   
   const { belts, saveBelt, deleteBelt } = useBelts();
+  const { categories: beltCategories, saveCategory: saveBeltCategory, deleteCategory: deleteBeltCategory } = useBeltCategories();
   const { settings, secrets, updateSettings, updateSecrets } = useSettings();
   const { backups, saveBackup } = useBackups();
 
+  const [newCategoryName, setNewCategoryName] = useState('');
+
   // Belts State
   const [isBeltModalOpen, setIsBeltModalOpen] = useState(false);
-  const [beltForm, setBeltForm] = useState({ 
+  const [beltForm, setBeltForm] = useState<{
+    name: string;
+    color: string;
+    color2: string;
+    categories: string[];
+    category: string;
+    order: number;
+  }>({ 
     name: '', 
     color: '#000000', 
     color2: '', 
+    categories: ['Adulto'],
     category: 'Adulto', 
     order: 0 
   });
@@ -128,11 +141,21 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
     reader.readAsDataURL(file);
   };
 
+  const closeBeltModal = () => {
+    setIsBeltModalOpen(false);
+    setEditingBelt(null);
+  };
+
   const handleSaveBelt = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await saveBelt(editingBelt?.id || null, beltForm);
-      setIsBeltModalOpen(false);
+      const dataToSave = {
+        ...beltForm,
+        category: beltForm.categories.join(' / ') || 'Adulto',
+        categories: beltForm.categories
+      };
+      await saveBelt(editingBelt?.id || null, dataToSave);
+      closeBeltModal();
     } catch (error) {
       // toast.error is handled in the hook
     }
@@ -290,40 +313,190 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
       {activeSubTab === 'belts' && (
         <div className="space-y-6">
+          {/* Section 1: Gerenciamento de Categorias de Faixa */}
+          <div className="bg-white border border-gray-100 rounded-[32px] p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                  <Shield className="w-5 h-5 text-amber-500" />
+                  Categorias de Faixa
+                </h3>
+                <p className="text-xs text-gray-400">
+                  Gerencie as categorias de alunos/faixas da sua academia. Ao criar uma faixa, você pode associá-la a uma ou mais destas categorias.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  placeholder="Nova categoria..."
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (newCategoryName.trim()) {
+                        saveBeltCategory(null, newCategoryName);
+                        setNewCategoryName('');
+                      }
+                    }
+                  }}
+                  className="px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-black"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (newCategoryName.trim()) {
+                      saveBeltCategory(null, newCategoryName);
+                      setNewCategoryName('');
+                    } else {
+                      toast.error("Digite o nome da categoria");
+                    }
+                  }}
+                  className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-xs flex items-center gap-1.5 shrink-0 shadow-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              {beltCategories.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="group flex items-center gap-2 px-3.5 py-2 bg-gray-50 border border-gray-200 hover:border-gray-300 rounded-2xl text-xs font-bold text-gray-800 transition-all"
+                >
+                  <span>{cat.name}</span>
+                  <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const name = window.prompt("Editar nome da categoria:", cat.name);
+                        if (name && name.trim()) {
+                          saveBeltCategory(cat.id, name.trim());
+                        }
+                      }}
+                      className="p-1 text-gray-400 hover:text-black hover:bg-gray-200/60 rounded-md transition-colors"
+                      title="Editar Categoria"
+                    >
+                      <Edit2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`Excluir a categoria "${cat.name}"?`)) {
+                          deleteBeltCategory(cat.id);
+                        }
+                      }}
+                      className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                      title="Excluir Categoria"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Section 2: Lista de Faixas Cadastradas */}
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold text-gray-900">Graduações</h2>
+            <h2 className="text-xl font-bold text-gray-900">Faixas Cadastradas</h2>
             <button 
-              onClick={() => { setEditingBelt(null); setIsBeltModalOpen(true); }}
+              onClick={() => { 
+                setEditingBelt(null); 
+                const defaultCat = beltCategories[0]?.name || 'Adulto';
+                setBeltForm({
+                  name: '',
+                  color: '#000000',
+                  color2: '',
+                  categories: [defaultCat],
+                  category: defaultCat,
+                  order: belts.length
+                });
+                setIsBeltModalOpen(true); 
+              }}
               className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all shadow-md text-sm"
             >
               Nova Faixa
             </button>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {belts.map((belt, index) => (
-              <div key={`settings-belt-${belt.id}-${index}`} className="p-6 bg-white border border-gray-100 rounded-[32px] shadow-sm flex items-center justify-between group">
-                <div className="flex items-center gap-4">
-                  <div 
-                    className="w-12 h-12 rounded-2xl shadow-inner border border-gray-100 overflow-hidden relative" 
-                    style={{ backgroundColor: belt.color }}
-                  >
-                    {belt.color2 && (
-                      <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${belt.color} 50%, ${belt.color2} 50%)` }} />
-                    )}
+            {belts.map((belt, index) => {
+              const categoriesList: string[] = Array.isArray(belt.categories) && belt.categories.length > 0
+                ? belt.categories
+                : (belt.category ? belt.category.split('/').map((c: string) => c.trim()).filter(Boolean) : ['Adulto']);
+
+              return (
+                <div key={`settings-belt-${belt.id}-${index}`} className="p-6 bg-white border border-gray-100 rounded-[32px] shadow-sm flex items-center justify-between group">
+                  <div className="flex items-center gap-4 min-w-0">
+                    <div 
+                      className="w-12 h-12 rounded-2xl shadow-inner border border-gray-100 overflow-hidden relative shrink-0" 
+                      style={{ backgroundColor: belt.color }}
+                    >
+                      {belt.color2 && (
+                        <div className="absolute inset-0" style={{ background: `linear-gradient(135deg, ${belt.color} 50%, ${belt.color2} 50%)` }} />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-bold text-gray-900 truncate">{normalizeBeltName(belt.name)}</p>
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {categoriesList.map((cat, cIdx) => (
+                          <span key={cIdx} className="px-2 py-0.5 bg-gray-100 text-gray-600 text-[9px] font-black uppercase rounded-md tracking-wider">
+                            {cat}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-bold text-gray-900">{normalizeBeltName(belt.name)}</p>
-                    <p className="text-[10px] text-gray-400 uppercase font-bold tracking-wider">{belt.category || 'Adulto'}</p>
+                  <div className="flex items-center gap-1 shrink-0 ml-2">
+                    <button 
+                      onClick={() => { 
+                        setEditingBelt(belt); 
+                        let initialCategories: string[] = [];
+                        if (Array.isArray(belt.categories) && belt.categories.length > 0) {
+                          initialCategories = belt.categories;
+                        } else if (belt.category) {
+                          if (belt.category === 'Ambas' || belt.category === 'Ambas / Todas') {
+                            initialCategories = beltCategories.map(c => c.name);
+                          } else if (belt.category.includes('/')) {
+                            initialCategories = belt.category.split('/').map((c: string) => c.trim()).filter(Boolean);
+                          } else {
+                            initialCategories = [belt.category];
+                          }
+                        } else {
+                          initialCategories = [beltCategories[0]?.name || 'Adulto'];
+                        }
+                        setBeltForm({
+                          name: belt.name || '',
+                          color: belt.color || '#000000',
+                          color2: belt.color2 || '',
+                          categories: initialCategories,
+                          category: initialCategories.join(' / '),
+                          order: belt.order || 0
+                        });
+                        setIsBeltModalOpen(true); 
+                      }}
+                      className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition-all"
+                      title="Editar faixa"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button 
+                      onClick={async () => {
+                        if (window.confirm(`Deseja realmente excluir a faixa "${belt.name}"?`)) {
+                          await deleteBelt(belt.id);
+                        }
+                      }}
+                      className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                      title="Excluir faixa"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                <button 
-                  onClick={() => { setEditingBelt(belt); setBeltForm(belt); setIsBeltModalOpen(true); }}
-                  className="p-2 text-gray-400 hover:text-black transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -791,9 +964,14 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
       <AnimatePresence>
         {isBeltModalOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsBeltModalOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeBeltModal} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
             <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white rounded-[40px] shadow-2xl overflow-hidden p-8">
-              <h2 className="text-2xl font-black text-black italic uppercase tracking-tighter mb-6">{editingBelt ? 'Editar Faixa' : 'Nova Faixa'}</h2>
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-2xl font-black text-black italic uppercase tracking-tighter">{editingBelt ? 'Editar Faixa' : 'Nova Faixa'}</h2>
+                <button type="button" onClick={closeBeltModal} className="p-2 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition-colors">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
               <form onSubmit={handleSaveBelt} className="space-y-4">
                 <input required placeholder="Nome da Faixa" className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none" value={beltForm.name} onChange={e => setBeltForm({...beltForm, name: e.target.value})} />
                 <div className="grid grid-cols-2 gap-4">
@@ -807,43 +985,93 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs font-bold text-gray-400 ml-2">Categorias</label>
-                  <div className="flex gap-2">
-                    {['Adulto', 'Infantil'].map(cat => {
-                      const isSelected = beltForm.category === cat || beltForm.category === 'Ambas';
-                      return (
-                        <button
-                          key={cat}
-                          type="button"
-                          onClick={() => {
-                            setBeltForm(prev => {
-                              const current = prev.category;
-                              let next = current;
+                  <div className="flex items-center justify-between ml-2">
+                    <label className="text-xs font-bold text-gray-400">Categorias da Faixa</label>
+                    <span className="text-[10px] text-gray-400 font-medium">
+                      (Selecione uma ou mais)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {(() => {
+                      const ALL_CATS = beltCategories.map(c => c.name);
+                      const catOptions = [
+                        ...beltCategories.map(c => ({ id: c.name, label: c.name })),
+                        { id: 'Todas', label: 'Todas' }
+                      ];
 
-                              if (current === 'Ambas') {
-                                // If already both, deselecting one leaves the other
-                                next = cat === 'Adulto' ? 'Infantil' : 'Adulto';
-                              } else if (current === cat) {
-                                // If specifically this one is selected, we keep it as is 
-                                // (must have at least one category selected)
-                                next = cat;
+                      return catOptions.map(cat => {
+                        const isSelected = cat.id === 'Todas' 
+                          ? ALL_CATS.length > 0 && ALL_CATS.every(c => (beltForm.categories || []).includes(c))
+                          : (beltForm.categories || []).includes(cat.id);
+
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            onClick={() => {
+                              const currentCats = beltForm.categories || [];
+                              let updated: string[];
+                              if (cat.id === 'Todas') {
+                                if (ALL_CATS.every(c => currentCats.includes(c))) {
+                                  updated = [ALL_CATS[0] || 'Adulto'];
+                                } else {
+                                  updated = [...ALL_CATS];
+                                }
                               } else {
-                                // If the other one was selected, selecting this one makes it "Ambas"
-                                next = 'Ambas';
+                                if (currentCats.includes(cat.id)) {
+                                  updated = currentCats.filter(c => c !== cat.id);
+                                  if (updated.length === 0) updated = [cat.id];
+                                } else {
+                                  updated = [...currentCats, cat.id];
+                                }
                               }
+                              setBeltForm({
+                                ...beltForm,
+                                categories: updated,
+                                category: updated.join(' / ')
+                              });
+                            }}
+                            className={cn(
+                              "py-2.5 px-3 rounded-xl font-bold transition-all text-xs flex items-center justify-between border",
+                              isSelected 
+                                ? "bg-black text-white border-black shadow-sm" 
+                                : "bg-gray-50 text-gray-400 border-gray-100 hover:bg-gray-100 hover:text-gray-700"
+                            )}
+                          >
+                            <span className="truncate">{cat.label}</span>
+                            {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 ml-1" />}
+                          </button>
+                        );
+                      });
+                    })()}
+                  </div>
 
-                              return { ...prev, category: next };
-                            });
-                          }}
-                          className={cn(
-                            "flex-1 py-3 rounded-xl font-bold transition-all text-sm",
-                            isSelected ? "bg-black text-white" : "bg-gray-50 text-gray-400"
-                          )}
-                        >
-                          {cat}
-                        </button>
-                      );
-                    })}
+                  <div className="pt-1 flex items-center justify-between ml-2">
+                    {beltForm.categories && beltForm.categories.length > 0 && (
+                      <p className="text-[10px] text-gray-400 font-medium">
+                        Selecionadas: <strong className="text-gray-800 font-bold">{(beltForm.categories || []).join(', ')}</strong>
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const name = window.prompt("Digite o nome da nova categoria de faixa:");
+                        if (name && name.trim()) {
+                          const trimmed = name.trim();
+                          saveBeltCategory(null, trimmed);
+                          const updated = Array.from(new Set([...(beltForm.categories || []), trimmed]));
+                          setBeltForm({
+                            ...beltForm,
+                            categories: updated,
+                            category: updated.join(' / ')
+                          });
+                        }
+                      }}
+                      className="text-[10px] text-black font-bold hover:underline flex items-center gap-1 ml-auto"
+                    >
+                      <Plus className="w-3 h-3" />
+                      + Criar Categoria
+                    </button>
                   </div>
                 </div>
                 <button type="submit" className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition-all uppercase italic">Salvar</button>

@@ -53,5 +53,15 @@ export function useCheckIn(enabled: boolean, isAdmin?: boolean, studentIds?: str
     return await service.registerCheckIn(checkIn, classData);
   };
 
-  return { checkIns, loading, registerCheckIn };
+  const saveCheckIn = async (checkInData: Partial<CheckIn>) => {
+    if (!repository) throw new Error("Repository not initialized");
+    return await repository.save(checkInData as any);
+  };
+
+  const deleteCheckIn = async (id: string) => {
+    if (!repository) throw new Error("Repository not initialized");
+    return await repository.delete(id);
+  };
+
+  return { checkIns, loading, registerCheckIn, saveCheckIn, deleteCheckIn };
 }

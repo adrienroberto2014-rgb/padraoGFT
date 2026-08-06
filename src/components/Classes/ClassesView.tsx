@@ -4,7 +4,7 @@ import { format, addDays, startOfWeek, endOfWeek, eachDayOfInterval, isSameDay, 
 import { ptBR } from 'date-fns/locale';
 import { useAuth } from '../../contexts/AuthContext';
 import { useClasses } from '../../application/hooks/useClasses';
-import { cn } from '../../utils/formatters';
+import { cn, getSafeClassDate } from '../../utils/formatters';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'motion/react';
 import Calendar from 'react-calendar';
@@ -141,7 +141,7 @@ export const ClassesView = () => {
     
     const relevantClasses = classes.filter(cls => {
       if (!cls.date) return false;
-      const classDate = cls.date.seconds ? new Date(cls.date.seconds * 1000) : new Date(cls.date);
+      const classDate = getSafeClassDate(cls.date);
       
       if (viewMode === 'timeline') {
         // Show classes from selected date onwards for timeline
@@ -154,14 +154,14 @@ export const ClassesView = () => {
     });
 
     relevantClasses.sort((a, b) => {
-      const dateA = a.date.seconds ? a.date.seconds : new Date(a.date).getTime() / 1000;
-      const dateB = b.date.seconds ? b.date.seconds : new Date(b.date).getTime() / 1000;
+      const dateA = getSafeClassDate(a.date).getTime() / 1000;
+      const dateB = getSafeClassDate(b.date).getTime() / 1000;
       if (dateA !== dateB) return dateA - dateB;
       return (a.startTime || '').localeCompare(b.startTime || '');
     });
 
     relevantClasses.forEach(cls => {
-      const dateKey = cls.date.seconds ? format(new Date(cls.date.seconds * 1000), 'yyyy-MM-dd') : format(new Date(cls.date), 'yyyy-MM-dd');
+      const dateKey = format(getSafeClassDate(cls.date), 'yyyy-MM-dd');
       if (!grouped[dateKey]) grouped[dateKey] = [];
       grouped[dateKey].push(cls);
     });
@@ -173,7 +173,7 @@ export const ClassesView = () => {
     if (viewMode === 'calendar') {
       return classes.filter(cls => {
         if (!cls.date) return false;
-        const classDate = cls.date.seconds ? new Date(cls.date.seconds * 1000) : new Date(cls.date);
+        const classDate = getSafeClassDate(cls.date);
         return isSameDay(classDate, selectedDate);
       });
     }
@@ -329,7 +329,7 @@ export const ClassesView = () => {
     if (view === 'month') {
       const dayClasses = classes.filter(cls => {
         if (!cls.date) return false;
-        const classDate = cls.date.seconds ? new Date(cls.date.seconds * 1000) : new Date(cls.date);
+        const classDate = getSafeClassDate(cls.date);
         return isSameDay(classDate, date);
       });
       

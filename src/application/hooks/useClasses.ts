@@ -107,7 +107,7 @@ export const useClasses = (enabled: boolean = true) => {
       } else {
         const recurrenceId = data.recurrenceId || Math.random().toString(36).substring(7);
         const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        today.setHours(12, 0, 0, 0);
         
         const dayToNumber: { [key: string]: number } = {
           'Domingo': 0, 'Segunda': 1, 'Terça': 2, 'Quarta': 3, 'Quinta': 4, 'Sexta': 5, 'Sábado': 6

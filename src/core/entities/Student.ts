@@ -9,6 +9,7 @@ export interface Student {
   belt?: string;
   beltId?: string;
   beltName?: string;
+  category?: string;
   stripes?: number;
   degree?: number;
   status: 'Active' | 'Inactive' | 'Pending';

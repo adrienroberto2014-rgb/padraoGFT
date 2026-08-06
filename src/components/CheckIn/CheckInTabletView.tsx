@@ -23,7 +23,7 @@ import { usePlans } from '../../application/hooks/usePlans';
 import { useCheckIn } from '../../application/hooks/useCheckIn';
 import { useTabletCheckIn } from '../../application/hooks/useTabletCheckIn';
 import { Logo } from '../ui/Logo';
-import { cn } from '../../utils/formatters';
+import { cn, getSafeClassDate } from '../../utils/formatters';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { getFaceDescriptor, loadModels, createFaceMatcher } from '../../services/faceRecognitionService';
@@ -55,7 +55,7 @@ export const CheckInTabletView = () => {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [status, setStatus] = useState<{ type: 'success' | 'error' | null, message: string }>({ type: null, message: "" });
-  const [mode, setMode] = useState<'selection' | 'manual' | 'facial' | 'gympass'>('selection');
+  const [mode, setMode] = useState<'selection' | 'manual' | 'facial' | 'gympass'>('facial');
   const [recentCheckIns, setRecentCheckIns] = useState<any[]>([]);
   const [isModelsLoading, setIsModelsLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState("");
@@ -70,6 +70,34 @@ export const CheckInTabletView = () => {
   const videoRef = React.useRef<HTMLVideoElement>(null);
   const faceMatcherRef = React.useRef<faceapi.FaceMatcher | null>(null);
   const detectionIntervalRef = React.useRef<any>(null);
+  const lastCheckedInWithFacialRef = React.useRef<Record<string, number>>({});
+  const isProcessingFacialRef = React.useRef(false);
+  const isClassModalOpenRef = React.useRef(false);
+  const studentsRef = React.useRef(students);
+
+  useEffect(() => {
+    studentsRef.current = students;
+  }, [students]);
+
+  useEffect(() => {
+    isClassModalOpenRef.current = isClassModalOpen;
+    if (!isClassModalOpen && mode === 'facial') {
+      setTimeout(() => {
+        isProcessingFacialRef.current = false;
+      }, 500);
+    }
+  }, [isClassModalOpen, mode]);
+
+  useEffect(() => {
+    if (isClassModalOpen) {
+      const timer = setTimeout(() => {
+        setIsClassModalOpen(false);
+        setPendingStudent(null);
+        setSelectedClassIds([]);
+      }, 10000); // 10 seconds auto-close
+      return () => clearTimeout(timer);
+    }
+  }, [isClassModalOpen, selectedClassIds]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
@@ -210,8 +238,9 @@ export const CheckInTabletView = () => {
       
       // Start detection loop
       if (detectionIntervalRef.current) clearInterval(detectionIntervalRef.current);
+      isProcessingFacialRef.current = false; // Reset on start
       detectionIntervalRef.current = setInterval(async () => {
-        if (videoRef.current && faceMatcherRef.current && mode === 'facial') {
+        if (videoRef.current && faceMatcherRef.current && mode === 'facial' && !isProcessingFacialRef.current && !isClassModalOpenRef.current) {
           try {
             setIsScanning(true);
             const detection = await getFaceDescriptor(videoRef.current);
@@ -220,31 +249,39 @@ export const CheckInTabletView = () => {
               if (detection.descriptor.length === 128) {
                 const bestMatch = faceMatcherRef.current.findBestMatch(detection.descriptor);
                 if (bestMatch.label !== 'unknown' && bestMatch.distance < 0.55) {
-                  const student = students.find(s => s.id === bestMatch.label);
+                  const student = studentsRef.current.find(s => s.id === bestMatch.label);
                   if (student) {
+                    const nowMs = Date.now();
+                    const lastCheckMs = lastCheckedInWithFacialRef.current[student.id] || 0;
+                    if (nowMs - lastCheckMs < 10000) { // 10 seconds cooldown
+                      setIsScanning(false);
+                      return;
+                    }
+
+                    // Lock processing immediately so we don't trigger scanning while this check-in is pending
+                    isProcessingFacialRef.current = true;
+                    lastCheckedInWithFacialRef.current[student.id] = nowMs;
+                    setIsScanning(false);
+
                     // Check if it's a Gympass student
                     if (student.gympassId) {
-                      setIsScanning(false);
-                      setIsCheckingIn(true);
                       try {
                         toast.loading("Validando Wellhub (Gympass)...", { id: 'gympass-auto' });
                         const data = await validateGympassById(student.gympassId);
                         
                         if (data.valid) {
                           toast.success("Check-in Wellhub detectado!", { id: 'gympass-auto' });
-                          handleCheckIn(student, undefined, true);
+                          await handleCheckIn(student, undefined, true);
                         } else {
                           toast.error("Check-in não encontrado no App Wellhub. Faça o check-in no celular primeiro.", { id: 'gympass-auto', duration: 5000 });
+                          isProcessingFacialRef.current = false;
                         }
                       } catch (err) {
                         toast.error("Erro ao validar Gympass.", { id: 'gympass-auto' });
-                      } finally {
-                        stopFacialRecognition();
+                        isProcessingFacialRef.current = false;
                       }
                     } else {
-                      handleCheckIn(student);
-                      stopFacialRecognition();
-                      setIsScanning(false);
+                      await handleCheckIn(student);
                     }
                     return;
                   }
@@ -253,13 +290,13 @@ export const CheckInTabletView = () => {
                 console.warn("Detected face descriptor has invalid length:", detection.descriptor.length);
               }
             }
-            setTimeout(() => setIsScanning(false), 300);
+            setTimeout(() => setIsScanning(false), 200);
           } catch (e) {
             console.error("Detection loop error:", e);
             setIsScanning(false);
           }
         }
-      }, 600); // Faster detection (was 1000ms)
+      }, 500); // Faster detection frequency (500ms)
     } catch (error: any) {
       console.error("Facial recognition error:", error);
       const errorMessage = error?.message || String(error);
@@ -307,7 +344,7 @@ export const CheckInTabletView = () => {
     const filtered = classes.filter((cls: any) => {
       // If the class has a specific date, check if it's today
       if (cls.date) {
-        const classDate = cls.date.toDate ? cls.date.toDate() : new Date(cls.date);
+        const classDate = getSafeClassDate(cls.date);
         if (!isSameDay(classDate, now)) return false;
       } else {
         // Fallback for old classes without date field
@@ -427,7 +464,10 @@ export const CheckInTabletView = () => {
 
   const handleCheckIn = async (student: any, targetClasses?: any[], fromGympass: boolean = false) => {
     const studentToProcess = student || pendingStudent;
-    if (!studentToProcess) return;
+    if (!studentToProcess) {
+      isProcessingFacialRef.current = false;
+      return;
+    }
 
     if (!targetClasses) {
       const overlappingClasses = findOverlappingClasses(studentToProcess);
@@ -436,12 +476,22 @@ export const CheckInTabletView = () => {
         setStatus({ type: 'error', message: "O check-in ainda não abriu para a próxima aula." });
         toast.error("Fora do horário de check-in.");
         setTimeout(() => setStatus({ type: null, message: "" }), 5000);
+        isProcessingFacialRef.current = false;
         return;
       }
 
-      if (overlappingClasses.length === 1) {
-        targetClasses = [overlappingClasses[0]];
+      // Filter to classes where the student is not yet checked in
+      const classesNotCheckedIn = overlappingClasses.filter((cls: any) => !cls.presence?.includes(studentToProcess.id));
+
+      if (classesNotCheckedIn.length === 0) {
+        // Already checked in to ALL overlapping classes!
+        // Directly process them so it triggers a "Check-in já realizado" status.
+        targetClasses = overlappingClasses;
+      } else if (classesNotCheckedIn.length === 1) {
+        // Only one class left to check in, so directly do check-in for it without opening the modal!
+        targetClasses = [classesNotCheckedIn[0]];
       } else {
+        // Multiple classes left to check in, open the modal for choice
         setPendingStudent(studentToProcess);
         setSelectedClassIds([]);
         setIsClassModalOpen(true);
@@ -449,12 +499,15 @@ export const CheckInTabletView = () => {
       }
     }
 
+    let isAlreadyPresent = false;
     try {
+      setIsCheckingIn(true);
       const result = await processCheckIn(studentToProcess, targetClasses, fromGympass);
 
       if (result.successCount > 0) {
         setStatus({ type: 'success', message: `${result.successCount} check-ins realizados: ${studentToProcess.name}` });
       } else if (result.alreadyPresentCount > 0) {
+        isAlreadyPresent = true;
         setStatus({ type: 'success', message: `Check-in já realizado para ${studentToProcess.name}` });
       } else {
         setStatus({ type: 'error', message: "Nenhuma aula compatível selecionada." });
@@ -462,11 +515,23 @@ export const CheckInTabletView = () => {
     } catch (error) {
       toast.error("Erro ao realizar check-in.");
     } finally {
+      setIsCheckingIn(false);
       setSearchTerm("");
-      setMode('selection');
+      
+      // If we are in facial mode, stay in facial mode to keep the camera active!
+      if (mode !== 'facial') {
+        setMode('selection');
+      }
+      
       setPendingStudent(null);
       setIsClassModalOpen(false);
       setTimeout(() => setStatus({ type: null, message: "" }), 5000);
+      
+      // Wait before allowing the same frame to scan a new face.
+      // If the student already checked in, wait 5 seconds as requested; otherwise 2.5 seconds.
+      setTimeout(() => {
+        isProcessingFacialRef.current = false;
+      }, isAlreadyPresent ? 5000 : 2500);
     }
   };
 
@@ -585,10 +650,13 @@ export const CheckInTabletView = () => {
 
           {mode === 'selection' && (
             <div className="flex flex-col gap-6">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+              <div className={cn(
+                "grid grid-cols-1 gap-6", 
+                isAdmin ? "sm:grid-cols-3" : "sm:grid-cols-1 max-w-sm mx-auto w-full"
+              )}>
                 <button 
                   onClick={() => setMode('facial')}
-                  className="group p-8 bg-white/5 hover:bg-white/10 border border-white/10 rounded-[32px] transition-all text-center space-y-4"
+                  className="group p-8 bg-white/5 hover:bg-white/10 border border-white/10 rounded-[32px] transition-all text-center space-y-4 shadow-xl"
                 >
                   <div className="w-16 h-16 bg-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto transition-transform group-hover:scale-110">
                     <Camera className="w-8 h-8 text-emerald-500" />
@@ -596,25 +664,29 @@ export const CheckInTabletView = () => {
                   <h3 className="text-sm font-bold text-white uppercase tracking-widest">Biometria Facial</h3>
                 </button>
 
-                <button 
-                  onClick={() => setMode('gympass')}
-                  className="group p-8 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 rounded-[32px] transition-all text-center space-y-4"
-                >
-                  <div className="w-16 h-16 bg-emerald-400 rounded-2xl flex items-center justify-center mx-auto transition-transform group-hover:scale-110 shadow-[0_0_20px_rgba(52,211,153,0.3)]">
-                    <img src="https://images.ctfassets.net/8u9z6yovhbmv/7L8f9XyB8I0yM6aKEM0KmA/807e3e4a2d39803131c93a8d1e4eb4d0/Gympass_Logo.png" className="w-10 h-10 object-contain brightness-0" alt="Gympass" />
-                  </div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-widest">Check-in Wellhub</h3>
-                </button>
+                {isAdmin && (
+                  <button 
+                    onClick={() => setMode('gympass')}
+                    className="group p-8 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 rounded-[32px] transition-all text-center space-y-4"
+                  >
+                    <div className="w-16 h-16 bg-emerald-400 rounded-2xl flex items-center justify-center mx-auto transition-transform group-hover:scale-110 shadow-[0_0_20px_rgba(52,211,153,0.3)]">
+                      <img src="https://images.ctfassets.net/8u9z6yovhbmv/7L8f9XyB8I0yM6aKEM0KmA/807e3e4a2d39803131c93a8d1e4eb4d0/Gympass_Logo.png" className="w-10 h-10 object-contain brightness-0" alt="Gympass" />
+                    </div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-widest">Check-in Wellhub</h3>
+                  </button>
+                )}
 
-                <button 
-                  onClick={() => setMode('manual')}
-                  className="group p-8 bg-white/5 hover:bg-white/10 border border-white/10 rounded-[32px] transition-all text-center space-y-4"
-                >
-                  <div className="w-16 h-16 bg-gray-500/20 rounded-2xl flex items-center justify-center mx-auto transition-transform group-hover:scale-110">
-                    <Search className="w-8 h-8 text-gray-400" />
-                  </div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-widest">Busca Manual</h3>
-                </button>
+                {isAdmin && (
+                  <button 
+                    onClick={() => setMode('manual')}
+                    className="group p-8 bg-white/5 hover:bg-white/10 border border-white/10 rounded-[32px] transition-all text-center space-y-4"
+                  >
+                    <div className="w-16 h-16 bg-gray-500/20 rounded-2xl flex items-center justify-center mx-auto transition-transform group-hover:scale-110">
+                      <Search className="w-8 h-8 text-gray-400" />
+                    </div>
+                    <h3 className="text-sm font-bold text-white uppercase tracking-widest">Busca Manual</h3>
+                  </button>
+                )}
               </div>
 
               {/* Recent Check-ins List (No Photos) */}
@@ -755,7 +827,7 @@ export const CheckInTabletView = () => {
                   muted
                   playsInline
                   className={cn(
-                    "w-full h-full object-cover transition-opacity duration-500",
+                    "-scale-x-100 w-full h-full object-cover transition-opacity duration-500",
                     isModelsLoading || status.type === 'error' ? "opacity-0" : "opacity-100"
                   )}
                 />

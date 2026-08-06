@@ -72,7 +72,8 @@ export const StudentsView = () => {
     updateStudent,
     graduateStudent,
     addEvaluation,
-    deleteEvaluation
+    deleteEvaluation,
+    deleteStudent
   } = useStudents(true, isAdmin || permissions.students, (isAdmin || permissions.students) ? undefined : user?.email);
 
   const { instructors } = useInstructors(true);
@@ -560,22 +561,24 @@ export const StudentsView = () => {
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 pt-6 border-t border-gray-50 dark:border-white/5">
-                <button 
-                  onClick={() => { setSelectedStudent(student); setActiveSubTab('info'); }}
-                  className="flex-1 py-2 bg-black dark:bg-white dark:text-black text-white text-xs font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all"
-                >
-                  Detalhes
-                </button>
-                <button 
-                  onClick={() => { setSelectedStudent(student); setActiveSubTab('financeiro'); }}
-                  className="px-4 py-2 bg-emerald-50 text-emerald-600 text-xs font-bold rounded-xl hover:bg-emerald-100 transition-all flex items-center gap-2"
-                >
-                  <DollarSign className="w-3 h-3" />
-                  Histórico
-                </button>
-                {(isAdmin || isReceptionist) && (
-                  <>
+              <div className="flex flex-wrap items-center gap-2 pt-6 border-t border-gray-50 dark:border-white/5">
+                <div className="flex flex-1 items-center gap-2 min-w-[200px]">
+                  <button 
+                    onClick={() => { setSelectedStudent(student); setActiveSubTab('info'); }}
+                    className="flex-1 py-2 bg-black dark:bg-white dark:text-black text-white text-xs font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all text-center"
+                  >
+                    Detalhes
+                  </button>
+                  <button 
+                    onClick={() => { setSelectedStudent(student); setActiveSubTab('financeiro'); }}
+                    className="flex-1 py-2 bg-emerald-50 text-emerald-600 text-xs font-bold rounded-xl hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
+                  >
+                    <DollarSign className="w-3 h-3" />
+                    Histórico
+                  </button>
+                </div>
+                {(isAdmin || isReceptionist || permissions.students) && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button 
                       onClick={() => { 
                         setEditingStudent(student); 
@@ -589,6 +592,7 @@ export const StudentsView = () => {
                         setIsModalOpen(true); 
                       }}
                       className="p-2 bg-gray-50 text-gray-400 hover:text-black rounded-xl transition-colors"
+                      title="Editar Aluno"
                     >
                       <Edit2 className="w-4 h-4" />
                     </button>
@@ -599,10 +603,30 @@ export const StudentsView = () => {
                         toast.success(newStatus === 'Archived' ? "Aluno arquivado" : "Aluno reativado");
                       }}
                       className="p-2 text-gray-400 hover:text-rose-500 transition-colors"
+                      title={student.status === 'Archived' ? "Desarquivar Aluno" : "Arquivar Aluno"}
                     >
                       {student.status === 'Archived' ? <RotateCcw className="w-5 h-5" /> : <Archive className="w-5 h-5" />}
                     </button>
-                  </>
+                    {student.status === 'Archived' && (
+                      <button 
+                        onClick={async () => {
+                          if (confirm(`Tem certeza que deseja excluir permanentemente o cadastro de ${student.name}? Esta ação não pode ser desfeita.`)) {
+                            try {
+                              await deleteStudent(student.id);
+                              toast.success("Cadastro do aluno excluído permanentemente.");
+                            } catch (error) {
+                              console.error("Erro ao excluir aluno:", error);
+                              toast.error("Erro ao excluir cadastro do aluno.");
+                            }
+                          }
+                        }}
+                        className="p-2 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/30 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-xl transition-all flex items-center justify-center border border-rose-100 dark:border-rose-900/40"
+                        title="Excluir Aluno"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -1045,12 +1069,18 @@ export const StudentsView = () => {
                         onChange={(e) => setGraduationData({ ...graduationData, belt: e.target.value })}
                       >
                         {belts
-                          .filter((b: any) => 
-                            !b.category || 
-                            b.category === 'Ambas' || 
-                            b.category === selectedStudent?.category ||
-                            (selectedStudent?.category === 'Infantil' && (b.category === 'Kids' || b.category === 'Juvenil'))
-                          )
+                          .filter((b: any) => {
+                            if (!selectedStudent?.category) return true;
+                            const cats: string[] = Array.isArray(b.categories) && b.categories.length > 0
+                              ? b.categories
+                              : (b.category ? b.category.split('/').map((c: string) => c.trim()).filter(Boolean) : []);
+                            if (cats.length === 0) return true;
+                            if (cats.some(c => ['todas', 'ambas', 'todas / ambas'].includes(c.toLowerCase()))) return true;
+                            if (cats.some(c => c.toLowerCase() === selectedStudent.category.toLowerCase())) return true;
+                            if (selectedStudent.category === 'Infantil' && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
+                            if (selectedStudent.category === 'Juvenil' && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
+                            return false;
+                          })
                           .map((b: any, index: number) => (
                             <option key={`grad-belt-${b.id}-${index}`} value={b.name}>{normalizeBeltName(b.name)}</option>
                           ))
@@ -1140,7 +1170,6 @@ export const StudentsView = () => {
                     <div className="space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Nome Completo</label>
                       <input 
-                        required
                         type="text" 
                         className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
                         value={formData.name}
@@ -1204,7 +1233,6 @@ export const StudentsView = () => {
                     <div className="md:col-span-1 space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Rua / Logradouro</label>
                       <input 
-                        required
                         type="text" 
                         placeholder="Ex: Rua das Flores"
                         className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
@@ -1215,7 +1243,6 @@ export const StudentsView = () => {
                     <div className="md:col-span-1 space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Número</label>
                       <input 
-                        required
                         type="text" 
                         placeholder="Ex: 123"
                         className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
@@ -1259,6 +1286,7 @@ export const StudentsView = () => {
                         onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                       >
                         <option value="Adulto">Adulto</option>
+                        <option value="Juvenil">Juvenil</option>
                         <option value="Infantil">Infantil</option>
                       </select>
                     </div>
@@ -1268,7 +1296,27 @@ export const StudentsView = () => {
                         type="date" 
                         className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
                         value={formData.birthDate}
-                        onChange={(e) => setFormData({ ...formData, birthDate: e.target.value })}
+                        onChange={(e) => {
+                          const dateVal = e.target.value;
+                          let autoCategory = formData.category;
+                          if (dateVal) {
+                            const birth = new Date(dateVal);
+                            const today = new Date();
+                            let age = today.getFullYear() - birth.getFullYear();
+                            const m = today.getMonth() - birth.getMonth();
+                            if (m < 0 || (m === 0 && today.getDate() < birth.getDate())) {
+                              age--;
+                            }
+                            if (age >= 18) {
+                              autoCategory = 'Adulto';
+                            } else if (age >= 16) {
+                              autoCategory = 'Juvenil';
+                            } else {
+                              autoCategory = 'Infantil';
+                            }
+                          }
+                          setFormData({ ...formData, birthDate: dateVal, category: autoCategory });
+                        }}
                       />
                     </div>
                     <div className="md:col-span-2 space-y-4">
@@ -1312,12 +1360,18 @@ export const StudentsView = () => {
                             onChange={(e) => setFormData({ ...formData, belt: e.target.value })}
                           >
                         {belts
-                          .filter((b: any) => 
-                            !b.category || 
-                            b.category === 'Ambas' || 
-                            b.category === formData.category || 
-                            (formData.category === 'Infantil' && (b.category === 'Kids' || b.category === 'Juvenil'))
-                          )
+                          .filter((b: any) => {
+                            if (!formData.category) return true;
+                            const cats: string[] = Array.isArray(b.categories) && b.categories.length > 0
+                              ? b.categories
+                              : (b.category ? b.category.split('/').map((c: string) => c.trim()).filter(Boolean) : []);
+                            if (cats.length === 0) return true;
+                            if (cats.some(c => ['todas', 'ambas', 'todas / ambas'].includes(c.toLowerCase()))) return true;
+                            if (cats.some(c => c.toLowerCase() === formData.category.toLowerCase())) return true;
+                            if (formData.category === 'Infantil' && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
+                            if (formData.category === 'Juvenil' && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
+                            return false;
+                          })
                           .map((b: any, index: number) => (
                             <option key={`form-belt-${b.id}-${index}`} value={b.name}>{normalizeBeltName(b.name)}</option>
                           ))
@@ -1376,7 +1430,6 @@ export const StudentsView = () => {
                     <div className="space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Data do Próximo Vencimento</label>
                       <input 
-                        required
                         type="date" 
                         className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
                         value={formData.nextPaymentDate}
@@ -1406,9 +1459,8 @@ export const StudentsView = () => {
                           <p className="text-xs text-gray-400 font-medium">Obrigatório para alunos menores de 18 anos.</p>
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Nome do Responsável</label>
+                          <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Nome do Responsável (Opcional)</label>
                           <input 
-                            required={isMinor}
                             type="text" 
                             className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
                             value={formData.guardianName}
@@ -1434,9 +1486,8 @@ export const StudentsView = () => {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Telefone do Responsável</label>
+                          <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Telefone do Responsável (Opcional)</label>
                           <input 
-                            required={isMinor}
                             type="text" 
                             className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
                             value={formData.guardianPhone}

@@ -25,8 +25,7 @@ service cloud.firestore {
                "rodrigues.ueslei@gmail.com",
                "rodrigues.ueslei02@gmail.com",
                "ueslei.rodrigues@gmail.com",
-               "adrienroberto2014@gmail.com",
-               "balcaogfteamlimeira@gmail.com"
+               "adrienroberto2014@gmail.com"
              ];
     }
 
@@ -92,6 +91,7 @@ service cloud.firestore {
 
     function belongsToUserTenant(data) {
       return isSuperAdmin() || (isVerified() && (
+        !('tenantId' in data) || data.get('tenantId', '') == '' ||
         (hasUserDoc() && data.get('tenantId', '') == userTenantId()) ||
         (hasLicense() && data.get('tenantId', '') == getLicense().get('slug', ''))
       ));
@@ -121,8 +121,8 @@ service cloud.firestore {
              data.get('name', '') is string && data.get('name', '').size() <= 200 &&
              data.get('email', '') is string && data.get('email', '').size() <= 200 &&
              data.get('status', '') in ["Active", "Inactive", "Archived"] &&
-             data.get('category', '') in ["Adulto", "Kids", "Juvenil"] &&
-             data.get('belt', '') in ["Branca", "Azul", "Roxa", "Marrom", "Preta", "Cinza", "Amarela", "Laranja", "Verde"];
+             data.get('category', '') is string &&
+             data.get('belt', '') is string;
     }
 
     function isValidClass(data) {
@@ -141,7 +141,7 @@ service cloud.firestore {
       return commonValid(data) &&
              data.keys().hasAll(['studentId', 'belt', 'stripes', 'date', 'tenantId']) &&
              data.get('stripes', 0) is number && data.get('stripes', 0) >= 0 && data.get('stripes', 0) <= 4 &&
-             data.get('belt', '') in ["Branca", "Azul", "Roxa", "Marrom", "Preta", "Cinza", "Amarela", "Laranja", "Verde"];
+             data.get('belt', '') is string;
     }
 
     function isValidUser(data) {
@@ -162,7 +162,12 @@ service cloud.firestore {
 
     // --- Users ---
     match /users/{userId} {
-      allow get: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin() || isTenantStaff());
+      allow get: if isSignedIn() && (
+        request.auth.uid == userId || 
+        request.auth.token.get('email', '').lower() == userId.lower() || 
+        isSuperAdmin() || 
+        isTenantStaff()
+      );
       allow list: if isSignedIn() && (isSuperAdmin() || isTenantStaff());
       allow create: if isSuperAdmin() || (
         isValidUser(incoming()) && (
@@ -172,14 +177,16 @@ service cloud.firestore {
       );
       allow update: if isSuperAdmin() || (
         isValidUser(incoming()) && (
-          (isVerified() && request.auth.uid == userId) || 
+          (isVerified() && (request.auth.uid == userId || request.auth.token.get('email', '').lower() == userId.lower())) || 
           (isTenantAdmin() && belongsToUserTenant(existing()))
         ) && (
-          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'updatedAt', 'id', 'tenantId'])) ||
+          ((request.auth.uid == userId || request.auth.token.get('email', '').lower() == userId.lower()) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'updatedAt', 'id', 'tenantId'])) ||
           (isTenantAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'approved', 'studentId', 'updatedAt', 'id', 'tenantId']))
         )
       );
-      allow delete: if isSuperAdmin() || (isSignedIn() && request.auth.uid == userId) || (isTenantAdmin() && belongsToUserTenant(existing()));
+      allow delete: if isSuperAdmin() || 
+                    (isSignedIn() && (request.auth.uid == userId || request.auth.token.get('email', '').lower() == userId.lower())) || 
+                    (isTenantAdmin() && belongsToUserTenant(existing()));
     }
 
     match /licenses/{lid} {

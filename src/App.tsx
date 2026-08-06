@@ -15,7 +15,8 @@ import {
   Package,
   Sun,
   Moon,
-  FileText
+  FileText,
+  ClipboardCheck
 } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'motion/react';
@@ -61,7 +62,7 @@ import { CheckInTabletView } from './components/CheckIn/CheckInTabletView';
 import { StudentPortalView } from './components/StudentPortal/StudentPortalView';
 import { ReportsView } from './components/Financeiro/ReportsView';
 import { SuperAdminView } from './components/SuperAdmin/SuperAdminView';
-import { SetupWizard } from './components/Onboarding/SetupWizard';
+import { ListaChamadaView } from './components/Chamada/ListaChamadaView';
 import { ShieldCheck, Lock } from 'lucide-react';
 
 const AppContent = () => {
@@ -182,6 +183,36 @@ const AppContent = () => {
       document.documentElement.style.setProperty('--primary-brand', '#000000');
     }
   }, [gymInfo]);
+
+  const menuItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: TrendingUp, permission: 'dashboard' },
+    { id: 'students', label: 'Alunos', icon: Users, permission: 'students' },
+    { id: 'chamada', label: 'Lista de Chamada', icon: ClipboardCheck, permission: 'students' },
+    { id: 'instructors', label: 'Professores', icon: UserCheck, permission: 'instructors' },
+    { id: 'classes', label: 'Aulas', icon: Calendar, permission: 'classes' },
+    { id: 'plans', label: 'Planos', icon: Package, permission: 'finance' },
+    { id: 'mensalidades', label: 'Mensalidades', icon: DollarSign, permission: 'mensalidades' },
+    { id: 'checkin', label: 'Check-in', icon: Scan, permission: 'checkin' },
+    { id: 'users', label: 'Acessos', icon: ShieldAlert, permission: 'users' },
+    { id: 'finance', label: 'Financeiro', icon: CreditCard, permission: 'finance' },
+    { id: 'reports', label: 'Relatórios', icon: FileText, permission: 'finance' },
+    { id: 'inventory', label: 'Estoque', icon: ShoppingCart, permission: 'inventory' },
+    ...(isSuperAdmin ? [{ id: 'superadmin', label: 'Super Admin', icon: ShieldCheck, permission: 'all' }] : []),
+    { id: 'settings', label: 'Configurações', icon: Settings, permission: 'settings' },
+  ];
+
+  // Redirect to first permitted tab if active tab doesn't have recourse or permission
+  useEffect(() => {
+    if (user && !isAdmin && role !== 'user' && !isSuperAdmin) {
+      const activeItem = menuItems.find(item => item.id === activeTab);
+      if (activeItem && activeItem.permission && !permissions[activeItem.permission]) {
+        const firstPermitted = menuItems.find(item => !item.permission || permissions[item.permission || '']);
+        if (firstPermitted) {
+          setActiveTab(firstPermitted.id);
+        }
+      }
+    }
+  }, [activeTab, permissions, role, user, isAdmin, isSuperAdmin]);
 
   if (authLoading) return <LoadingOverlay isLoading={true} message="Autenticando..." />;
 
@@ -370,6 +401,15 @@ const AppContent = () => {
     );
   }
 
+  if (isCheckInTablet) {
+    return (
+      <div className="min-h-screen bg-neutral-900 border-none">
+        <Toaster position="top-right" />
+        <CheckInTabletView />
+      </div>
+    );
+  }
+
   if (!isApproved && !isAdmin && !isSuperAdmin) {
     return (
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 text-center">
@@ -403,54 +443,6 @@ const AppContent = () => {
               Sair da Conta
             </button>
           </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (licenseStatus === 'active' && !gymInfo?.config && !isSuperAdmin) {
-    return <SetupWizard />;
-  }
-
-  if (licenseStatus === 'blocked' && !isSuperAdmin) {
-    return (
-      <div className="min-h-screen bg-rose-50 flex flex-col items-center justify-center p-4 text-center">
-        <div className="p-10 bg-white border border-rose-100 shadow-2xl rounded-[40px] max-w-md">
-          <Lock className="w-16 h-16 text-rose-500 mx-auto mb-6" />
-          <h2 className="text-3xl font-black text-rose-900 italic uppercase tracking-tighter mb-4">Acesso Bloqueado</h2>
-          <p className="text-gray-600 mb-8 leading-relaxed">
-            Sua licença de uso deste sistema está temporariamente suspensa. 
-            <br/><br/>
-            Por favor, entre em contato com o administrador do sistema para regularizar sua situação.
-          </p>
-          <button 
-            onClick={logout} 
-            className="w-full py-4 bg-rose-500 text-white font-bold rounded-2xl hover:bg-rose-600 transition-all"
-          >
-            Sair da Conta
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (licenseStatus === 'none' && !isSuperAdmin && role === 'admin') {
-    return (
-      <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4 text-center">
-        <div className="p-10 bg-white border border-gray-100 shadow-2xl rounded-[40px] max-w-md">
-          <ShieldAlert className="w-16 h-16 text-amber-500 mx-auto mb-6" />
-          <h2 className="text-3xl font-black text-gray-900 italic uppercase tracking-tighter mb-4">Sem Licença Ativa</h2>
-          <p className="text-gray-600 mb-8 leading-relaxed">
-            Nenhuma licença foi encontrada para o seu e-mail (<strong>{user.email}</strong>).
-            <br/><br/>
-            Se você é dono de uma academia, solicite a ativação ao suporte Master Admin.
-          </p>
-          <button 
-            onClick={logout} 
-            className="w-full py-4 bg-black text-white font-bold rounded-2xl hover:bg-gray-800 transition-all"
-          >
-            Fazer Logout
-          </button>
         </div>
       </div>
     );
@@ -499,6 +491,8 @@ const AppContent = () => {
         return <DashboardView onNavigate={setActiveTab} />;
       case 'students':
         return <StudentsView />;
+      case 'chamada':
+        return <ListaChamadaView />;
       case 'instructors':
         return <InstructorsView />;
       case 'classes':
@@ -542,22 +536,6 @@ const AppContent = () => {
         return <DashboardView onNavigate={setActiveTab} />;
     }
   };
-
-  const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: TrendingUp, permission: 'dashboard' },
-    { id: 'students', label: 'Alunos', icon: Users, permission: 'students' },
-    { id: 'instructors', label: 'Professores', icon: UserCheck, permission: 'instructors' },
-    { id: 'classes', label: 'Aulas', icon: Calendar, permission: 'classes' },
-    { id: 'plans', label: 'Planos', icon: Package, permission: 'finance' },
-    { id: 'mensalidades', label: 'Mensalidades', icon: DollarSign, permission: 'mensalidades' },
-    { id: 'checkin', label: 'Check-in', icon: Scan, permission: 'checkin' },
-    { id: 'users', label: 'Acessos', icon: ShieldAlert, permission: 'users' },
-    { id: 'finance', label: 'Financeiro', icon: CreditCard, permission: 'finance' },
-    { id: 'reports', label: 'Relatórios', icon: FileText, permission: 'finance' },
-    { id: 'inventory', label: 'Estoque', icon: ShoppingCart, permission: 'inventory' },
-    ...(isSuperAdmin ? [{ id: 'superadmin', label: 'Super Admin', icon: ShieldCheck, permission: 'all' }] : []),
-    { id: 'settings', label: 'Configurações', icon: Settings, permission: 'settings' },
-  ];
 
   return (
     <div className="min-h-screen bg-[#fafafa] dark:bg-gray-950 flex transition-colors duration-300">
