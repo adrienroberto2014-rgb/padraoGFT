@@ -238,6 +238,26 @@ export const FinanceiroView = ({
     }
   };
 
+  const handleOpenEditPaymentModal = (p: any) => {
+    setEditingPayment(p);
+    let dStr = new Date().toISOString().split('T')[0];
+    if (p.date?.toDate) dStr = format(p.date.toDate(), 'yyyy-MM-dd');
+    else if (p.date?.seconds) dStr = format(new Date(p.date.seconds * 1000), 'yyyy-MM-dd');
+    else if (p.date) dStr = format(new Date(p.date), 'yyyy-MM-dd');
+
+    setFormData({
+      studentId: p.studentId || '',
+      amount: p.amount?.toString() || '',
+      method: p.method || 'Pix',
+      period: format(new Date(), 'yyyy-MM'),
+      date: dStr,
+      productName: p.productName || '',
+      installmentsCount: '2',
+      monthsCount: p.monthsCount || 1
+    });
+    setIsModalOpen(true);
+  };
+
   const handleWhatsAppCollection = (inst: any) => {
     const student = students.find(s => s.id === inst.studentId);
     if (!student?.phone) {
@@ -572,21 +592,31 @@ export const FinanceiroView = ({
                        p.method === 'Transfer' ? 'Transferência' : p.method}
                     </span>
                   </td>
-                    {isAdmin && (
+                    {(isAdmin || permissions.finance) && (
                       <td className="px-8 py-5 text-right">
-                        <button 
-                          onClick={async () => {
-                            if (window.confirm("Deseja excluir este pagamento?")) {
-                              await deletePayment(p.id);
-                              toast.success("Pagamento excluído.");
-                            }
-                          }}
-                        className="p-2 text-gray-400 hover:text-rose-500 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  )}
+                        <div className="flex items-center justify-end gap-1">
+                          <button 
+                            onClick={() => handleOpenEditPaymentModal(p)}
+                            className="p-2 text-gray-400 hover:text-amber-500 transition-colors rounded-xl hover:bg-gray-100 dark:hover:bg-white/10"
+                            title="Editar pagamento"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button 
+                            onClick={async () => {
+                              if (window.confirm("Deseja realmente excluir este pagamento? Ele será removido do seu fluxo de caixa.")) {
+                                await deletePayment(p.id);
+                                toast.success("Pagamento excluído.");
+                              }
+                            }}
+                            className="p-2 text-gray-400 hover:text-rose-500 transition-colors rounded-xl hover:bg-gray-100 dark:hover:bg-white/10"
+                            title="Excluir pagamento"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                 </tr>
               )) : null) : activeSubTab === 'expenses' ? filteredExpenses.map(e => (
                 <tr key={`expense-${e.id}`} className="hover:bg-gray-50/50 transition-colors group">

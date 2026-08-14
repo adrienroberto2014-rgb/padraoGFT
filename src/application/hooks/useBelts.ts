@@ -1,78 +1,101 @@
 import { useState, useEffect } from 'react';
-import { Firestore, collection, doc, addDoc, getDocs, setDoc, deleteDoc, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, addDoc, getDocs, setDoc, deleteDoc, onSnapshot, query, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
+export interface BeltItem {
+  id: string;
+  name: string;
+  color: string;
+  color2?: string;
+  category?: string;
+  categories?: string[];
+  order?: number;
+  tenantId?: string;
+  hidden?: boolean;
+}
+
+export const DEFAULT_BELTS: BeltItem[] = [
+  { id: 'default-branca', name: 'Branca', color: '#FFFFFF', order: 1, categories: ['Adulto', 'Kids', 'Juvenil'], category: 'Adulto / Kids / Juvenil' },
+  { id: 'default-cinza', name: 'Cinza', color: '#808080', order: 2, categories: ['Kids'], category: 'Kids' },
+  { id: 'default-amarela', name: 'Amarela', color: '#FFFF00', order: 3, categories: ['Kids'], category: 'Kids' },
+  { id: 'default-laranja', name: 'Laranja', color: '#FFA500', order: 4, categories: ['Kids'], category: 'Kids' },
+  { id: 'default-verde', name: 'Verde', color: '#008000', order: 5, categories: ['Kids'], category: 'Kids' },
+  { id: 'default-azul', name: 'Azul', color: '#0000FF', order: 6, categories: ['Adulto', 'Juvenil'], category: 'Adulto / Juvenil' },
+  { id: 'default-roxa', name: 'Roxa', color: '#800080', order: 7, categories: ['Adulto'], category: 'Adulto' },
+  { id: 'default-marrom', name: 'Marrom', color: '#8B4513', order: 8, categories: ['Adulto'], category: 'Adulto' },
+  { id: 'default-preta', name: 'Preta', color: '#000000', order: 9, categories: ['Adulto'], category: 'Adulto' }
+];
+
 export function useBelts() {
-  const [belts, setBelts] = useState<any[]>([]);
+  const [belts, setBelts] = useState<BeltItem[]>([]);
   const [loading, setLoading] = useState(true);
   const { tenantDb, tenantId, user } = useAuth();
 
   useEffect(() => {
     if (!tenantDb || !user) {
+      setBelts(DEFAULT_BELTS);
       setLoading(false);
       return;
     }
 
     const q = query(collection(tenantDb, 'belts'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      let data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })) as any[];
-      if (tenantId) {
-        data = data.filter(item => !item.tenantId || item.tenantId === tenantId);
-      }
+      const firestoreData = snapshot.docs.map(d => ({ id: d.id, ...d.data() })) as BeltItem[];
+      
+      // Filter out items belonging to other tenants if tenantId is defined and non-empty
+      const tenantData = firestoreData.filter(item => {
+        if (!tenantId || tenantId === 'default_gym') return true;
+        return !item.tenantId || item.tenantId === tenantId || item.tenantId === 'default_gym';
+      });
 
-      const getDocTimestamp = (item: any) => {
-        const u = item.updatedAt || item.createdAt;
-        if (!u) return 0;
-        if (typeof u.toMillis === 'function') return u.toMillis();
-        if (typeof u.seconds === 'number') return u.seconds * 1000;
-        if (typeof u === 'string') {
-          const t = new Date(u).getTime();
-          return isNaN(t) ? 0 : t;
-        }
-        return 0;
-      };
-
-      const getCategoryScore = (item: any) => {
-        if (Array.isArray(item.categories) && item.categories.length > 0) return 2;
-        if (typeof item.category === 'string' && item.category.trim()) return 1;
-        return 0;
-      };
-
-      // Deduplicate belts by normalized name/id to prevent duplicate display
-      const mapByName = new Map<string, any>();
-      for (const item of data) {
-        const normName = (item.name || '').trim().toLowerCase();
-        const key = normName || item.id;
-        if (!mapByName.has(key)) {
-          mapByName.set(key, item);
-        } else {
-          const existing = mapByName.get(key);
-          const itemTime = getDocTimestamp(item);
-          const existingTime = getDocTimestamp(existing);
-          const itemCatScore = getCategoryScore(item);
-          const existingCatScore = getCategoryScore(existing);
-
-          // Always prefer newer updated document
-          if (itemTime > existingTime) {
-            mapByName.set(key, item);
-          } else if (itemTime === existingTime) {
-            // Prefer document with explicit categories array
-            if (itemCatScore > existingCatScore) {
-              mapByName.set(key, item);
-            } else if (itemCatScore === existingCatScore && item.tenantId && !existing.tenantId) {
-              mapByName.set(key, item);
+      // Create map of Firestore documents indexed by normalized belt name
+      const firestoreMap = new Map<string, BeltItem>();
+      for (const item of tenantData) {
+        const norm = (item.name || '').trim().toLowerCase();
+        if (norm) {
+          if (!firestoreMap.has(norm)) {
+            firestoreMap.set(norm, item);
+          } else {
+            const existing = firestoreMap.get(norm)!;
+            const existingHasCats = Array.isArray(existing.categories) && existing.categories.length > 0;
+            const itemHasCats = Array.isArray(item.categories) && item.categories.length > 0;
+            if (itemHasCats && !existingHasCats) {
+              firestoreMap.set(norm, item);
             }
           }
         }
       }
 
-      const deduplicated = Array.from(mapByName.values());
-      deduplicated.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-      setBelts(deduplicated);
+      // Merge defaults with Firestore docs
+      const mergedMap = new Map<string, BeltItem>();
+      for (const defBelt of DEFAULT_BELTS) {
+        const norm = defBelt.name.toLowerCase();
+        if (firestoreMap.has(norm)) {
+          const fsBelt = firestoreMap.get(norm)!;
+          if (!fsBelt.hidden) {
+            mergedMap.set(norm, fsBelt);
+          }
+        } else {
+          mergedMap.set(norm, defBelt);
+        }
+      }
+
+      // Append custom (non-default) belts from Firestore
+      for (const [norm, fsBelt] of firestoreMap.entries()) {
+        if (!mergedMap.has(norm) && !fsBelt.hidden) {
+          mergedMap.set(norm, fsBelt);
+        }
+      }
+
+      const result = Array.from(mergedMap.values());
+      result.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+
+      setBelts(result);
       setLoading(false);
     }, (error) => {
       console.error("Error subscribing to belts:", error);
+      setBelts(DEFAULT_BELTS);
       setLoading(false);
     });
 
@@ -82,48 +105,43 @@ export function useBelts() {
   const saveBelt = async (id: string | null, data: any) => {
     if (!tenantDb) return;
     try {
-      const beltData = {
-        ...data,
+      const norm = (data.name || '').trim().toLowerCase();
+      const categories = Array.isArray(data.categories) && data.categories.length > 0
+        ? data.categories
+        : (data.category ? data.category.split('/').map((c: string) => c.trim()).filter(Boolean) : ['Adulto']);
+
+      const payload = {
+        name: data.name ? data.name.trim() : 'Nova Faixa',
+        color: data.color || '#000000',
+        color2: data.color2 || '',
+        categories,
+        category: categories.join(' / '),
+        order: typeof data.order === 'number' ? data.order : 0,
         tenantId: tenantId || 'default_gym',
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
+        hidden: false
       };
 
-      const norm = (data.name || '').trim().toLowerCase();
-
-      // Query ALL documents in the 'belts' collection in Firestore to locate all duplicates
-      const snap = await getDocs(collection(tenantDb, 'belts'));
-      const allMatchingDocs = snap.docs.filter(d => {
-        const name = (d.data().name || '').trim().toLowerCase();
-        return name === norm;
-      });
-
-      let targetId = id;
-      if (!targetId && allMatchingDocs.length > 0) {
-        targetId = allMatchingDocs[0].id;
+      let targetDocId: string | null = null;
+      if (id && !id.startsWith('default-')) {
+        targetDocId = id;
+      } else if (norm) {
+        const snap = await getDocs(collection(tenantDb, 'belts'));
+        const match = snap.docs.find(d => (d.data().name || '').trim().toLowerCase() === norm);
+        if (match) {
+          targetDocId = match.id;
+        }
       }
 
-      if (targetId) {
-        // Save/update the primary document
-        await setDoc(doc(tenantDb, 'belts', targetId), beltData, { merge: true });
-
-        // Clean up or synchronize any duplicate documents in Firestore so no stale versions exist
-        for (const duplicateDoc of allMatchingDocs) {
-          if (duplicateDoc.id !== targetId) {
-            try {
-              await deleteDoc(doc(tenantDb, 'belts', duplicateDoc.id));
-            } catch (e) {
-              await setDoc(doc(tenantDb, 'belts', duplicateDoc.id), beltData, { merge: true });
-            }
-          }
-        }
-
+      if (targetDocId) {
+        await setDoc(doc(tenantDb, 'belts', targetDocId), payload, { merge: true });
         toast.success("Faixa atualizada!");
       } else {
         await addDoc(collection(tenantDb, 'belts'), {
-          ...beltData,
+          ...payload,
           createdAt: serverTimestamp()
         });
-        toast.success("Faixa criada!");
+        toast.success("Faixa salva!");
       }
     } catch (error) {
       console.error("Error saving belt:", error);
@@ -135,20 +153,25 @@ export function useBelts() {
   const deleteBelt = async (id: string) => {
     if (!tenantDb) return;
     try {
-      const targetBelt = belts.find(b => b.id === id);
-      const norm = targetBelt ? (targetBelt.name || '').trim().toLowerCase() : '';
-
-      if (norm) {
-        const snap = await getDocs(collection(tenantDb, 'belts'));
-        const allMatchingDocs = snap.docs.filter(d => {
-          const name = (d.data().name || '').trim().toLowerCase();
-          return name === norm;
-        });
-        for (const matchingDoc of allMatchingDocs) {
-          await deleteDoc(doc(tenantDb, 'belts', matchingDoc.id));
-        }
-      } else {
+      if (id && !id.startsWith('default-')) {
         await deleteDoc(doc(tenantDb, 'belts', id));
+      } else {
+        const belt = belts.find(b => b.id === id);
+        if (belt?.name) {
+          const norm = belt.name.trim().toLowerCase();
+          const snap = await getDocs(collection(tenantDb, 'belts'));
+          const match = snap.docs.find(d => (d.data().name || '').trim().toLowerCase() === norm);
+          if (match) {
+            await deleteDoc(doc(tenantDb, 'belts', match.id));
+          } else {
+            await addDoc(collection(tenantDb, 'belts'), {
+              name: belt.name,
+              hidden: true,
+              tenantId: tenantId || 'default_gym',
+              createdAt: serverTimestamp()
+            });
+          }
+        }
       }
       toast.success("Faixa excluída!");
     } catch (error) {

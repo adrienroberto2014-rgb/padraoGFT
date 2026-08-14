@@ -1,4 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { format } from 'date-fns';
+import { Timestamp } from 'firebase/firestore';
 import { 
   ClipboardCheck, 
   Calendar, 
@@ -19,12 +21,14 @@ import {
   AlertCircle,
   CreditCard,
   Edit3,
-  HelpCircle
+  HelpCircle,
+  Trash2
 } from 'lucide-react';
 import { useStudents } from '../../application/hooks/useStudents';
 import { useCheckIn } from '../../application/hooks/useCheckIn';
 import { usePayments } from '../../application/hooks/usePayments';
 import { useBelts } from '../../application/hooks/useBelts';
+import { useAttendanceCategories, INITIAL_ATTENDANCE_CATEGORIES } from '../../application/hooks/useAttendanceCategories';
 import { useAuth } from '../../contexts/AuthContext';
 import { Student } from '../../core/entities/Student';
 import { cn } from '../../utils/formatters';
@@ -50,25 +54,34 @@ const DEFAULT_CATEGORIES = [
 
 export const ListaChamadaView: React.FC = () => {
   const { user, isAdmin, permissions } = useAuth();
-  const { students, loading: loadingStudents } = useStudents(true, true);
+  const { students, loading: loadingStudents, updateStudent } = useStudents(true, true);
   const { checkIns, saveCheckIn, deleteCheckIn } = useCheckIn(true, true);
-  const { payments, processMensalidade } = usePayments(true, true);
+  const { payments, processMensalidade, updatePayment, deletePayment } = usePayments(true, true);
   const { belts } = useBelts();
+  const { categories: attendanceCategories, saveCategory, deleteCategory } = useAttendanceCategories();
 
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth());
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
-  const [selectedCategory, setSelectedCategory] = useState<string>('Alunos Kids / Sub - Faixa Branca à Verde & Preta');
+  const [selectedCategory, setSelectedCategory] = useState<string>('TODAS');
   const [selectedBelt, setSelectedBelt] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [printMode, setPrintMode] = useState<boolean>(false);
   const [groupByCategory, setGroupByCategory] = useState<boolean>(true);
+
+  // Category management modal states
+  const [isManageCategoriesOpen, setIsManageCategoriesOpen] = useState<boolean>(false);
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState<string>('');
+  const [newCategoryNameInput, setNewCategoryNameInput] = useState<string>('');
 
   // Quick payment modal state
   const [paymentModalStudent, setPaymentModalStudent] = useState<Student | null>(null);
   const [paymentModalMonthIndex, setPaymentModalMonthIndex] = useState<number | null>(null);
   const [paymentAmount, setPaymentAmount] = useState<string>('');
   const [paymentMethod, setPaymentMethod] = useState<string>('Pix');
+  const [paymentDate, setPaymentDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
+  const [editingPayment, setEditingPayment] = useState<any | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
 
   // Quick category assignment modal state
@@ -128,13 +141,18 @@ export const ListaChamadaView: React.FC = () => {
 
   // Available categories list
   const availableCategories = useMemo(() => {
-    const categoriesSet = new Set<string>(DEFAULT_CATEGORIES);
+    const list: string[] = [];
+    attendanceCategories.forEach(c => {
+      if (c.name && !list.includes(c.name)) list.push(c.name);
+    });
     students.forEach(s => {
       const cat = studentCategories[s.id] || s.category;
-      if (cat) categoriesSet.add(cat);
+      if (cat && cat.trim() && !list.includes(cat.trim())) {
+        list.push(cat.trim());
+      }
     });
-    return Array.from(categoriesSet);
-  }, [students, studentCategories]);
+    return list;
+  }, [attendanceCategories, students, studentCategories]);
 
   // Map student attendance for the selected month and year
   // Key format: `${studentId}_${day}` -> checkIn object
@@ -161,28 +179,32 @@ export const ListaChamadaView: React.FC = () => {
   // Map payments for students across 12 months for the selected year
   // Key format: `${studentId}_${monthIndex}` -> Payment details object
   const paymentsMap = useMemo(() => {
-    const map = new Map<string, { status: 'Paid' | 'Pending' | 'Gympass' | 'Totalpass'; dateStr?: string; method?: string }>();
+    const map = new Map<string, { status: 'Paid' | 'Pending' | 'Gympass' | 'Totalpass'; dateStr?: string; method?: string; payment?: any }>();
     payments.forEach(p => {
       let pDate: Date | null = null;
       if (p.date?.toDate) pDate = p.date.toDate();
       else if (p.date?.seconds) pDate = new Date(p.date.seconds * 1000);
       else if (typeof p.date === 'string' || typeof p.date === 'number') pDate = new Date(p.date);
 
-      if (pDate && pDate.getFullYear() === selectedYear) {
+      if (pDate && !isNaN(pDate.getTime()) && pDate.getFullYear() === selectedYear) {
         const monthIndex = pDate.getMonth();
         const existing = map.get(`${p.studentId}_${monthIndex}`);
-        if (!existing || p.status === 'Paid') {
-          const isGP = p.method?.toLowerCase().includes('gympass') || p.notes?.toLowerCase().includes('gympass');
-          const isTP = p.method?.toLowerCase().includes('totalpass') || p.notes?.toLowerCase().includes('totalpass');
-          
+        
+        const statusLower = (p.status || '').toLowerCase();
+        const isPaidStatus = ['paid', 'pago', 'confirmado', 'concluido', 'concluído', 'ok', 'gympass', 'totalpass'].includes(statusLower);
+        const isGP = p.method?.toLowerCase().includes('gympass') || p.notes?.toLowerCase().includes('gympass') || statusLower === 'gympass';
+        const isTP = p.method?.toLowerCase().includes('totalpass') || p.notes?.toLowerCase().includes('totalpass') || statusLower === 'totalpass';
+
+        if (!existing || isPaidStatus) {
           let dayFormatted = `${pDate.getDate().toString().padStart(2, '0')}/${(pDate.getMonth() + 1).toString().padStart(2, '0')}`;
           if (isGP) dayFormatted = 'GP';
           else if (isTP) dayFormatted = 'TP';
 
           map.set(`${p.studentId}_${monthIndex}`, {
-            status: p.status === 'Paid' ? (isGP ? 'Gympass' : isTP ? 'Totalpass' : 'Paid') : 'Pending',
+            status: isPaidStatus ? (isGP ? 'Gympass' : isTP ? 'Totalpass' : 'Paid') : 'Pending',
             dateStr: dayFormatted,
-            method: p.method
+            method: p.method,
+            payment: p
           });
         }
       }
@@ -190,22 +212,149 @@ export const ListaChamadaView: React.FC = () => {
     return map;
   }, [payments, selectedYear]);
 
+  // Helper function to check if student is paid ("em dia") for a specific month
+  const getStudentMonthPaymentStatus = (student: Student, mIdx: number) => {
+    // 1. Check explicit payment record in paymentsMap
+    const pData = paymentsMap.get(`${student.id}_${mIdx}`);
+    if (pData && (pData.status === 'Paid' || pData.status === 'Gympass' || pData.status === 'Totalpass')) {
+      return { isPaid: true, dateStr: pData.dateStr || 'OK', pData, payment: pData.payment };
+    }
+
+    // 2. Check special plans (Gympass, Total Pass, Projeto)
+    const planName = ((student as any).planName || (student as any).plan || '').toLowerCase();
+    const isSpecialCase = 
+      planName.includes('gympass') || 
+      planName.includes('total pass') || 
+      planName.includes('totalpass') || 
+      planName.includes('projeto') ||
+      !!(student as any).gympassId;
+
+    if (isSpecialCase) {
+      const code = (planName.includes('totalpass') || planName.includes('total pass')) ? 'TP' : 'GP';
+      return { isPaid: true, dateStr: code, pData: { status: code === 'TP' ? 'Totalpass' : 'Gympass', dateStr: code } };
+    }
+
+    // 3. Check student.lastPaymentDate
+    let lastDate: Date | null = null;
+    if (student.lastPaymentDate?.toDate) lastDate = student.lastPaymentDate.toDate();
+    else if (student.lastPaymentDate?.seconds) lastDate = new Date(student.lastPaymentDate.seconds * 1000);
+    else if (student.lastPaymentDate instanceof Date) lastDate = student.lastPaymentDate;
+    else if (student.lastPaymentDate) lastDate = new Date(student.lastPaymentDate);
+
+    if (lastDate && !isNaN(lastDate.getTime())) {
+      if (lastDate.getFullYear() === selectedYear && lastDate.getMonth() === mIdx) {
+        const dayFormatted = `${lastDate.getDate().toString().padStart(2, '0')}/${(lastDate.getMonth() + 1).toString().padStart(2, '0')}`;
+        return { isPaid: true, dateStr: dayFormatted, pData: { status: 'Paid', dateStr: dayFormatted } };
+      }
+    }
+
+    // 4. Check student.nextPaymentDate
+    let nextDate: Date | null = null;
+    if (student.nextPaymentDate?.toDate) nextDate = student.nextPaymentDate.toDate();
+    else if (student.nextPaymentDate?.seconds) nextDate = new Date(student.nextPaymentDate.seconds * 1000);
+    else if (student.nextPaymentDate instanceof Date) nextDate = student.nextPaymentDate;
+    else if (student.nextPaymentDate) nextDate = new Date(student.nextPaymentDate);
+
+    if (nextDate && !isNaN(nextDate.getTime())) {
+      const nextYear = nextDate.getFullYear();
+      const nextMonth = nextDate.getMonth();
+
+      // If nextPaymentDate is in a month/year AFTER selectedYear/mIdx, this month was ALREADY paid!
+      if (nextYear > selectedYear || (nextYear === selectedYear && nextMonth > mIdx)) {
+        return { isPaid: true, dateStr: 'OK', pData: { status: 'Paid', dateStr: 'OK' } };
+      }
+
+      // If nextPaymentDate is in the SAME month and year as selectedYear/mIdx
+      if (nextYear === selectedYear && nextMonth === mIdx) {
+        const todayStartOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const nextDateStartOfDay = new Date(nextYear, nextMonth, nextDate.getDate());
+        
+        if (nextDateStartOfDay >= todayStartOfDay) {
+          const dayFormatted = `${nextDate.getDate().toString().padStart(2, '0')}/${(nextDate.getMonth() + 1).toString().padStart(2, '0')}`;
+          return { isPaid: true, dateStr: dayFormatted, pData: { status: 'Paid', dateStr: dayFormatted } };
+        }
+      }
+    }
+
+    // Default: Pending / Not paid
+    return { isPaid: false, dateStr: pData?.dateStr || 'P', pData };
+  };
+
+  // Helper to determine category for a student
+  const getStudentCategory = (student: Student): string => {
+    if (studentCategories[student.id]) return studentCategories[student.id];
+
+    // Configured categories list from attendanceCategories hook
+    const configuredCats = attendanceCategories.map(c => c.name.trim()).filter(Boolean);
+
+    if (student.category && student.category.trim()) {
+      const studentCat = student.category.trim();
+
+      // Direct match
+      if (configuredCats.includes(studentCat)) return studentCat;
+
+      // Case-insensitive match
+      const ciMatch = configuredCats.find(c => c.toLowerCase() === studentCat.toLowerCase());
+      if (ciMatch) return ciMatch;
+
+      // Smart mapping for generic student categories ("Adulto", "Infantil", "Juvenil", "Kids", "Master")
+      const normCat = studentCat.toLowerCase();
+      const belt = (student.belt || student.beltName || '').toLowerCase();
+
+      if (normCat === 'adulto' || normCat === 'master') {
+        if (belt.includes('roxa') || belt.includes('marrom') || belt.includes('preta') || belt.includes('colorida')) {
+          if (configuredCats.includes('Mistos Adultos - Faixa coloridas')) return 'Mistos Adultos - Faixa coloridas';
+        }
+        if (configuredCats.includes('Adultos - Faixa Branca e Azul')) return 'Adultos - Faixa Branca e Azul';
+        if (configuredCats.includes('Mistos Adultos - Faixa coloridas')) return 'Mistos Adultos - Faixa coloridas';
+        if (configuredCats.includes('Adulto')) return 'Adulto';
+      } else if (normCat === 'infantil' || normCat === 'kids') {
+        if (configuredCats.includes('Kids e Teem - Branca a Verde e Projeto')) return 'Kids e Teem - Branca a Verde e Projeto';
+        if (configuredCats.includes('Infantil')) return 'Infantil';
+        if (configuredCats.includes('Kids')) return 'Kids';
+      } else if (normCat === 'juvenil') {
+        if (configuredCats.includes('Kids e Teem - Branca a Verde e Projeto')) return 'Kids e Teem - Branca a Verde e Projeto';
+        if (configuredCats.includes('Juvenil')) return 'Juvenil';
+      }
+
+      return studentCat;
+    }
+
+    // Smart fallback matching if category is completely empty on student
+    const belt = (student.belt || student.beltName || '').toLowerCase();
+    const plan = ((student as any).planName || (student as any).plan || '').toLowerCase();
+    const role = ((student as any).role || '').toLowerCase();
+    const name = (student.name || '').toLowerCase();
+
+    if (role.includes('prof') || role.includes('instrutor') || name.includes('prof')) {
+      if (configuredCats.includes('Professores')) return 'Professores';
+    }
+
+    const isKidsBelt = ['cinza', 'amarela', 'laranja', 'verde'].some(b => belt.includes(b));
+    if (isKidsBelt || plan.includes('kids') || plan.includes('infantil') || plan.includes('projeto') || plan.includes('teen')) {
+      if (configuredCats.includes('Kids e Teem - Branca a Verde e Projeto')) return 'Kids e Teem - Branca a Verde e Projeto';
+      if (configuredCats.includes('Infantil')) return 'Infantil';
+    }
+
+    if (belt.includes('roxa') || belt.includes('marrom') || belt.includes('preta') || belt.includes('colorida')) {
+      if (configuredCats.includes('Mistos Adultos - Faixa coloridas')) return 'Mistos Adultos - Faixa coloridas';
+    }
+
+    if (belt.includes('branca') || belt.includes('azul')) {
+      if (configuredCats.includes('Adultos - Faixa Branca e Azul')) return 'Adultos - Faixa Branca e Azul';
+    }
+
+    return configuredCats[0] || 'Adulto';
+  };
+
   // Filter students
   const filteredStudents = useMemo(() => {
     return students.filter(student => {
+      const cat = getStudentCategory(student);
+
       // Category filter
-      const cat = studentCategories[student.id] || student.category || 'Outros / Não Definida';
       if (selectedCategory !== 'all' && selectedCategory !== 'TODAS') {
-        if (selectedCategory === 'Alunos Kids / Sub - Faixa Branca à Verde & Preta') {
-          // If explicitly selected, include student if matching cat or if student belt is kids belt (Branca, Cinza, Amarela, Laranja, Verde)
-          const isKidsBelt = ['branca', 'cinza', 'amarela', 'laranja', 'verde'].some(b => 
-            student.belt?.toLowerCase().includes(b) || student.beltName?.toLowerCase().includes(b)
-          );
-          const isKidsCat = cat.toLowerCase().includes('kids') || cat.toLowerCase().includes('sub') || cat === selectedCategory;
-          if (!isKidsCat && !isKidsBelt && cat !== 'Outros / Não Definida') return false;
-        } else if (cat !== selectedCategory) {
-          return false;
-        }
+        if (cat !== selectedCategory) return false;
       }
 
       // Belt filter
@@ -224,18 +373,18 @@ export const ListaChamadaView: React.FC = () => {
 
       return true;
     });
-  }, [students, studentCategories, selectedCategory, selectedBelt, searchTerm]);
+  }, [students, studentCategories, selectedCategory, selectedBelt, searchTerm, availableCategories]);
 
   // Group filtered students by Category
   const groupedStudents = useMemo(() => {
     const groups: Record<string, Student[]> = {};
     filteredStudents.forEach(s => {
-      const cat = studentCategories[s.id] || s.category || 'Alunos Kids / Sub - Faixa Branca à Verde & Preta';
+      const cat = getStudentCategory(s);
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(s);
     });
     return groups;
-  }, [filteredStudents, studentCategories]);
+  }, [filteredStudents, studentCategories, availableCategories]);
 
   // Handle toggling presence for a specific day
   const handleToggleAttendance = async (student: Student, day: number) => {
@@ -268,48 +417,100 @@ export const ListaChamadaView: React.FC = () => {
     }
   };
 
-  // Quick process payment
+  // Quick process payment or edit payment
   const handleSavePayment = async () => {
     if (!paymentModalStudent || paymentModalMonthIndex === null) return;
     setIsProcessingPayment(true);
     try {
       const amountNum = parseFloat(paymentAmount) || paymentModalStudent.monthlyFee || 150;
-      const targetDate = new Date(selectedYear, paymentModalMonthIndex, 10);
       
-      await processMensalidade(
-        {
+      let targetDate = new Date();
+      if (paymentDate) {
+        const [y, m, d] = paymentDate.split('-').map(Number);
+        if (y && m && d) {
+          targetDate = new Date(y, m - 1, d, 12, 0, 0);
+        }
+      } else {
+        targetDate = new Date(selectedYear, paymentModalMonthIndex, 10);
+      }
+      
+      if (editingPayment && editingPayment.id) {
+        await updatePayment(editingPayment.id, {
           amount: amountNum,
           method: paymentMethod,
-          date: targetDate,
-          type: 'Mensalidade',
+          date: Timestamp.fromDate(targetDate),
           status: 'Paid',
-          notes: `Pagamento mensalidade ${MONTHS[paymentModalMonthIndex]}/${selectedYear} via Chamada Manual`
-        },
-        paymentModalStudent,
-        1
-      );
+          notes: `Pagamento mensalidade ${MONTHS[paymentModalMonthIndex]}/${selectedYear} via Chamada`
+        });
+        toast.success(`Pagamento de ${MONTHS[paymentModalMonthIndex]} atualizado com sucesso!`);
+      } else {
+        await processMensalidade(
+          {
+            amount: amountNum,
+            method: paymentMethod,
+            date: Timestamp.fromDate(targetDate),
+            type: 'Mensalidade',
+            status: 'Paid',
+            notes: `Pagamento mensalidade ${MONTHS[paymentModalMonthIndex]}/${selectedYear} via Chamada Manual`
+          },
+          paymentModalStudent,
+          1
+        );
+        toast.success(`Mensalidade de ${MONTHS[paymentModalMonthIndex]} marcada como Paga para ${paymentModalStudent.name}!`);
+      }
 
-      toast.success(`Mensalidade de ${MONTHS[paymentModalMonthIndex]} marcada como Paga para ${paymentModalStudent.name}!`);
       setPaymentModalStudent(null);
       setPaymentModalMonthIndex(null);
+      setEditingPayment(null);
     } catch (err) {
       console.error('Error saving payment:', err);
-      toast.error('Erro ao registrar pagamento.');
+      toast.error('Erro ao salvar pagamento.');
+    } finally {
+      setIsProcessingPayment(false);
+    }
+  };
+
+  const handleDeletePayment = async () => {
+    if (!editingPayment || !editingPayment.id) return;
+    if (!window.confirm(`Tem certeza que deseja excluir o pagamento de mensalidade de ${paymentModalStudent?.name || 'aluno'}? Ele será removido do Fluxo de Caixa.`)) {
+      return;
+    }
+    setIsProcessingPayment(true);
+    try {
+      await deletePayment(editingPayment.id);
+      toast.success("Pagamento excluído com sucesso e removido do Fluxo de Caixa!");
+      setPaymentModalStudent(null);
+      setPaymentModalMonthIndex(null);
+      setEditingPayment(null);
+    } catch (err) {
+      console.error('Error deleting payment:', err);
+      toast.error('Erro ao excluir pagamento.');
     } finally {
       setIsProcessingPayment(false);
     }
   };
 
   // Assign Category to Student
-  const handleSaveCategory = (cat: string) => {
+  const handleSaveCategory = async (cat: string) => {
     if (!categoryModalStudent) return;
+    const trimmed = cat.trim();
+    if (!trimmed) return;
+
     setStudentCategories(prev => ({
       ...prev,
-      [categoryModalStudent.id]: cat
+      [categoryModalStudent.id]: trimmed
     }));
-    toast.success(`Categoria "${cat}" definida para ${categoryModalStudent.name}!`);
-    setCategoryModalStudent(null);
-    setCustomCategoryInput('');
+
+    try {
+      await updateStudent(categoryModalStudent.id, { category: trimmed });
+      toast.success(`Categoria "${trimmed}" definida para ${categoryModalStudent.name}!`);
+    } catch (err) {
+      console.error('Error saving student category:', err);
+      toast.error('Erro ao atualizar categoria do aluno.');
+    } finally {
+      setCategoryModalStudent(null);
+      setCustomCategoryInput('');
+    }
   };
 
   // Count total check-ins in selected month
@@ -421,9 +622,20 @@ export const ListaChamadaView: React.FC = () => {
 
           {/* Category Filter */}
           <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1.5 ml-1">
-              Categoria / Turma
-            </label>
+            <div className="flex items-center justify-between mb-1.5 px-1">
+              <label className="text-[10px] font-black uppercase tracking-wider text-gray-400">
+                Categoria / Turma
+              </label>
+              <button
+                type="button"
+                onClick={() => setIsManageCategoriesOpen(true)}
+                className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1"
+                title="Gerenciar categorias"
+              >
+                <Edit3 className="w-3 h-3" />
+                Editar Categorias
+              </button>
+            </div>
             <div className="relative">
               <select
                 value={selectedCategory}
@@ -705,8 +917,7 @@ export const ListaChamadaView: React.FC = () => {
 
                           {/* Payments Columns JAN..DEZ */}
                           {Array.from({ length: 12 }, (_, mIdx) => {
-                            const pData = paymentsMap.get(`${student.id}_${mIdx}`);
-                            const isPaid = pData?.status === 'Paid' || pData?.status === 'Gympass' || pData?.status === 'Totalpass';
+                            const { isPaid, dateStr, payment: cellPayment } = getStudentMonthPaymentStatus(student, mIdx);
 
                             return (
                               <td
@@ -715,7 +926,45 @@ export const ListaChamadaView: React.FC = () => {
                                   if (!printMode) {
                                     setPaymentModalStudent(student);
                                     setPaymentModalMonthIndex(mIdx);
-                                    setPaymentAmount(student.monthlyFee?.toString() || '150');
+
+                                    // Check if there is an existing payment for this student and month
+                                    const foundPayment = cellPayment || payments.find(p => {
+                                      if (p.studentId !== student.id) return false;
+                                      let d: Date | null = null;
+                                      if (p.date?.toDate) d = p.date.toDate();
+                                      else if (p.date?.seconds) d = new Date(p.date.seconds * 1000);
+                                      else if (p.date) d = new Date(p.date);
+                                      return d && !isNaN(d.getTime()) && d.getFullYear() === selectedYear && d.getMonth() === mIdx;
+                                    });
+
+                                    if (foundPayment) {
+                                      setEditingPayment(foundPayment);
+                                      setPaymentAmount(foundPayment.amount?.toString() || student.monthlyFee?.toString() || '150');
+                                      setPaymentMethod(foundPayment.method || 'Pix');
+
+                                      let pDate: Date | null = null;
+                                      if (foundPayment.date?.toDate) pDate = foundPayment.date.toDate();
+                                      else if (foundPayment.date?.seconds) pDate = new Date(foundPayment.date.seconds * 1000);
+                                      else if (foundPayment.date) pDate = new Date(foundPayment.date);
+
+                                      if (pDate && !isNaN(pDate.getTime())) {
+                                        setPaymentDate(format(pDate, 'yyyy-MM-dd'));
+                                      } else {
+                                        setPaymentDate(format(new Date(), 'yyyy-MM-dd'));
+                                      }
+                                    } else {
+                                      setEditingPayment(null);
+                                      setPaymentAmount(student.monthlyFee?.toString() || '150');
+                                      setPaymentMethod('Pix');
+                                      
+                                      const today = new Date();
+                                      if (selectedYear === today.getFullYear() && mIdx === today.getMonth()) {
+                                        setPaymentDate(format(today, 'yyyy-MM-dd'));
+                                      } else {
+                                        const defaultD = new Date(selectedYear, mIdx, Math.min(today.getDate(), 28));
+                                        setPaymentDate(format(defaultD, 'yyyy-MM-dd'));
+                                      }
+                                    }
                                   }
                                 }}
                                 className={cn(
@@ -726,12 +975,12 @@ export const ListaChamadaView: React.FC = () => {
                                 )}
                                 title={`Clique para gerenciar mensalidade de ${MONTHS[mIdx]}/${selectedYear}`}
                               >
-                                {pData ? (
+                                {isPaid ? (
                                   <span className={cn(
                                     "px-1 py-0.5 rounded font-black text-[8px]",
-                                    isPaid ? "bg-emerald-200/60 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200" : "bg-amber-100 text-amber-800"
+                                    "bg-emerald-200/60 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200"
                                   )}>
-                                    {pData.dateStr || 'OK'}
+                                    {dateStr || 'OK'}
                                   </span>
                                 ) : (
                                   <span className="text-gray-300 dark:text-gray-700 font-normal">P</span>
@@ -768,12 +1017,15 @@ export const ListaChamadaView: React.FC = () => {
           <div className="bg-white dark:bg-gray-900 w-full max-w-md rounded-3xl p-6 shadow-2xl border border-gray-100 dark:border-white/10 space-y-5">
             <div className="flex items-center justify-between border-b border-gray-100 dark:border-white/10 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center font-bold">
+                <div className={cn(
+                  "w-10 h-10 rounded-2xl flex items-center justify-center font-bold",
+                  editingPayment ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-300" : "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-300"
+                )}>
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="font-black text-gray-900 dark:text-white uppercase italic text-sm">
-                    Registrar Mensalidade
+                    {editingPayment ? 'Editar Mensalidade' : 'Registrar Mensalidade'}
                   </h3>
                   <p className="text-xs text-gray-500 font-medium">
                     Mês de {MONTHS[paymentModalMonthIndex]} {selectedYear}
@@ -781,8 +1033,8 @@ export const ListaChamadaView: React.FC = () => {
                 </div>
               </div>
               <button 
-                onClick={() => { setPaymentModalStudent(null); setPaymentModalMonthIndex(null); }}
-                className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-400 hover:text-black"
+                onClick={() => { setPaymentModalStudent(null); setPaymentModalMonthIndex(null); setEditingPayment(null); }}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-400 hover:text-black dark:hover:text-white"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -802,7 +1054,7 @@ export const ListaChamadaView: React.FC = () => {
                   type="number" 
                   value={paymentAmount}
                   onChange={(e) => setPaymentAmount(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black"
+                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black dark:focus:ring-white"
                   placeholder="150.00"
                 />
               </div>
@@ -812,7 +1064,7 @@ export const ListaChamadaView: React.FC = () => {
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black"
+                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black dark:focus:ring-white"
                 >
                   <option value="Pix">Pix</option>
                   <option value="Dinheiro">Dinheiro</option>
@@ -822,24 +1074,61 @@ export const ListaChamadaView: React.FC = () => {
                   <option value="Totalpass">Totalpass</option>
                 </select>
               </div>
+
+              <div>
+                <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">Data do Pagamento</label>
+                <input 
+                  type="date" 
+                  value={paymentDate}
+                  onChange={(e) => setPaymentDate(e.target.value)}
+                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black dark:focus:ring-white"
+                />
+              </div>
+
+              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/40 rounded-2xl flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  {editingPayment 
+                    ? "As alterações serão sincronizadas no Fluxo de Caixa automaticamente." 
+                    : "Lança automaticamente a receita no Fluxo de Caixa na data selecionada."}
+                </span>
+              </div>
             </div>
 
-            <div className="flex gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => { setPaymentModalStudent(null); setPaymentModalMonthIndex(null); }}
-                className="flex-1 py-3 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 font-bold rounded-2xl text-xs hover:bg-gray-200"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={isProcessingPayment}
-                onClick={handleSavePayment}
-                className="flex-1 py-3 bg-emerald-600 text-white font-black uppercase italic tracking-wider rounded-2xl text-xs hover:bg-emerald-700 shadow-lg disabled:opacity-50"
-              >
-                {isProcessingPayment ? 'Registrando...' : 'Confirmar Pago'}
-              </button>
+            <div className="flex flex-col gap-2 pt-2">
+              <div className="flex gap-2">
+                {editingPayment && (
+                  <button
+                    type="button"
+                    disabled={isProcessingPayment}
+                    onClick={handleDeletePayment}
+                    className="px-4 py-3 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 text-rose-600 dark:text-rose-400 font-bold rounded-2xl text-xs hover:bg-rose-100 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    title="Excluir este pagamento do sistema"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    <span>Excluir</span>
+                  </button>
+                )}
+                
+                <button
+                  type="button"
+                  onClick={() => { setPaymentModalStudent(null); setPaymentModalMonthIndex(null); setEditingPayment(null); }}
+                  className="flex-1 py-3 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 font-bold rounded-2xl text-xs hover:bg-gray-200 dark:hover:bg-white/20 transition-colors"
+                >
+                  Cancelar
+                </button>
+
+                <button
+                  type="button"
+                  disabled={isProcessingPayment}
+                  onClick={handleSavePayment}
+                  className="flex-1 py-3 bg-emerald-600 text-white font-black uppercase italic tracking-wider rounded-2xl text-xs hover:bg-emerald-700 shadow-lg transition-all disabled:opacity-50"
+                >
+                  {isProcessingPayment 
+                    ? 'Processando...' 
+                    : editingPayment ? 'Salvar Alterações' : 'Confirmar Pago'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -902,12 +1191,13 @@ export const ListaChamadaView: React.FC = () => {
                     type="text"
                     value={customCategoryInput}
                     onChange={(e) => setCustomCategoryInput(e.target.value)}
-                    placeholder="Ex: Faixa Branca à Verde & Preta"
+                    placeholder="Ex: Competidores Sub-18"
                     className="flex-1 px-4 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black"
                   />
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (customCategoryInput.trim()) {
+                        await saveCategory(null, customCategoryInput.trim());
                         handleSaveCategory(customCategoryInput.trim());
                       }
                     }}
@@ -917,6 +1207,153 @@ export const ListaChamadaView: React.FC = () => {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Category Management Modal */}
+      {isManageCategoriesOpen && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-white dark:bg-gray-900 w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-gray-100 dark:border-white/10 space-y-5">
+            <div className="flex items-center justify-between border-b border-gray-100 dark:border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-amber-100 text-amber-600 dark:bg-amber-950 dark:text-amber-400 rounded-2xl flex items-center justify-center font-bold">
+                  <Tag className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-black text-gray-900 dark:text-white uppercase italic text-sm">
+                    Gerenciar Categorias da Chamada
+                  </h3>
+                  <p className="text-xs text-gray-500 font-medium">
+                    Crie, edite ou remova as categorias de alunos
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsManageCategoriesOpen(false)}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-xl text-gray-400 hover:text-black"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Create New Category Form */}
+            <div>
+              <label className="text-[10px] font-black uppercase text-gray-400 block mb-1">
+                Adicionar Nova Categoria
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newCategoryNameInput}
+                  onChange={(e) => setNewCategoryNameInput(e.target.value)}
+                  placeholder="Ex: Competidores Sub-18"
+                  className="flex-1 px-4 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-white/10 rounded-2xl text-xs font-bold text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-black"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (newCategoryNameInput.trim()) {
+                      await saveCategory(null, newCategoryNameInput.trim());
+                      setNewCategoryNameInput('');
+                    }
+                  }}
+                  className="px-4 py-2.5 bg-black text-white dark:bg-white dark:text-black rounded-2xl text-xs font-bold uppercase italic tracking-wider hover:opacity-90 flex items-center gap-1.5"
+                >
+                  <Plus className="w-4 h-4" />
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            {/* Existing Categories List */}
+            <div>
+              <label className="text-[10px] font-black uppercase text-gray-400 block mb-2">
+                Categorias Ativas ({attendanceCategories.length})
+              </label>
+              <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                {attendanceCategories.map(cat => (
+                  <div
+                    key={cat.id}
+                    className="p-3 bg-gray-50 dark:bg-white/5 border border-gray-100 dark:border-white/5 rounded-2xl flex items-center justify-between gap-3"
+                  >
+                    {editingCatId === cat.id ? (
+                      <div className="flex items-center gap-2 flex-1">
+                        <input
+                          type="text"
+                          value={editingCatName}
+                          onChange={(e) => setEditingCatName(e.target.value)}
+                          className="flex-1 px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-300 dark:border-white/20 rounded-xl text-xs font-bold text-gray-900 dark:text-white outline-none"
+                        />
+                        <button
+                          onClick={async () => {
+                            if (editingCatName.trim()) {
+                              await saveCategory(cat.id, editingCatName.trim());
+                              setEditingCatId(null);
+                              setEditingCatName('');
+                            }
+                          }}
+                          className="p-1.5 bg-emerald-600 text-white rounded-xl text-xs font-bold hover:bg-emerald-700"
+                          title="Salvar"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => {
+                            setEditingCatId(null);
+                            setEditingCatName('');
+                          }}
+                          className="p-1.5 bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 rounded-xl text-xs font-bold hover:bg-gray-300"
+                          title="Cancelar"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="text-xs font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                          <Tag className="w-3.5 h-3.5 text-amber-500" />
+                          {cat.name}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              setEditingCatId(cat.id);
+                              setEditingCatName(cat.name);
+                            }}
+                            className="p-1.5 hover:bg-gray-200 dark:hover:bg-white/10 rounded-xl text-gray-500 hover:text-black dark:hover:text-white transition-colors"
+                            title="Editar Nome"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (confirm(`Deseja realmente remover a categoria "${cat.name}"?`)) {
+                                await deleteCategory(cat.id);
+                              }
+                            }}
+                            className="p-1.5 hover:bg-red-100 dark:hover:bg-red-950/50 rounded-xl text-red-500 transition-colors"
+                            title="Excluir Categoria"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => setIsManageCategoriesOpen(false)}
+                className="w-full py-3 bg-black text-white dark:bg-white dark:text-black font-black uppercase italic tracking-wider rounded-2xl text-xs hover:opacity-90"
+              >
+                Concluir
+              </button>
             </div>
           </div>
         </div>

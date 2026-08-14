@@ -27,7 +27,7 @@ export function usePayments(enabled: boolean, isAdmin?: boolean, studentIds?: st
     setLoading(true);
     
     const filters: PaymentFilters = {
-      limit: 100
+      limit: isAdmin ? 2000 : 100
     };
 
     if (isAdmin) {

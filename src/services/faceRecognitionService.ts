@@ -70,11 +70,11 @@ export const loadModels = async () => {
   return loadingPromise;
 };
 
-export const getFaceDescriptor = async (videoElement: HTMLVideoElement) => {
+export const getFaceDescriptor = async (element: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement) => {
   if (!modelsLoaded) await loadModels();
   
   const detection = await faceapi
-    .detectSingleFace(videoElement, new faceapi.TinyFaceDetectorOptions({
+    .detectSingleFace(element as any, new faceapi.TinyFaceDetectorOptions({
       inputSize: 224, // Increased for better accuracy
       scoreThreshold: 0.3 // Lowered to detect faces more easily
     }))

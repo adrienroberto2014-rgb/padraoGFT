@@ -281,6 +281,11 @@ service cloud.firestore {
       allow update, delete: if isTenantAdmin() && belongsToUserTenant(existing());
     }
 
+    match /attendanceCategories/{catId} {
+      allow read: if isVerified();
+      allow create, update, delete: if isTenantStaff();
+    }
+
     // --- Catch-all fallback for other tenant-specific entities ---
     match /{collectionName}/{docId} {
       allow read: if !(collectionName in ['licenses', 'users', 'roles']) && isVerified() && belongsToUserTenant(existing());

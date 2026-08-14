@@ -4,6 +4,10 @@ import {
   Search, 
   X, 
   AlertCircle, 
+  AlertTriangle,
+  FileWarning,
+  Filter,
+  UserX,
   Edit2, 
   Trash2, 
   Archive, 
@@ -26,7 +30,9 @@ import {
   Users,
   DollarSign,
   CreditCard,
-  ShoppingCart
+  ShoppingCart,
+  Upload,
+  Camera
 } from 'lucide-react';
 import { format, isBefore, differenceInMonths, endOfMonth } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -41,6 +47,7 @@ import { useInstallments } from '../../application/hooks/useInstallments';
 import { useEvaluations } from '../../application/hooks/useEvaluations';
 import { useGraduations } from '../../application/hooks/useGraduations';
 import { useBelts } from '../../application/hooks/useBelts';
+import { useAttendanceCategories } from '../../application/hooks/useAttendanceCategories';
 import { cn, formatCurrency, getBeltColor, normalizeBeltName } from '../../utils/formatters';
 import { handleFirestoreError, OperationType } from '../../utils/errorHandlers';
 import toast from 'react-hot-toast';
@@ -61,6 +68,47 @@ const maskCEP = (value: string) => {
     .replace(/\D/g, '')
     .replace(/(\d{5})(\d)/, '$1-$2')
     .replace(/(-\d{3})\d+?$/, '$1');
+};
+
+export interface MissingField {
+  key: 'photo' | 'phone' | 'birthDate' | 'doc' | 'plan' | 'address' | 'email';
+  label: string;
+  shortLabel: string;
+}
+
+export const getStudentMissingFields = (student: any): MissingField[] => {
+  if (!student) return [];
+  const missing: MissingField[] = [];
+
+  if (!student.facePhoto && !student.photoURL) {
+    missing.push({ key: 'photo', label: 'Sem Foto de Rosto', shortLabel: 'Foto' });
+  }
+
+  if (!student.phone || !student.phone.trim()) {
+    missing.push({ key: 'phone', label: 'Sem Telefone / WhatsApp', shortLabel: 'Telefone' });
+  }
+
+  if (!student.birthDate || !student.birthDate.trim()) {
+    missing.push({ key: 'birthDate', label: 'Sem Data de Nascimento', shortLabel: 'Data Nasc.' });
+  }
+
+  if (!student.cpf && !student.rg) {
+    missing.push({ key: 'doc', label: 'Sem CPF / RG', shortLabel: 'CPF/RG' });
+  }
+
+  if (!student.planId) {
+    missing.push({ key: 'plan', label: 'Sem Plano Atribuído', shortLabel: 'Plano' });
+  }
+
+  if (!student.address && !student.cep) {
+    missing.push({ key: 'address', label: 'Sem Endereço', shortLabel: 'Endereço' });
+  }
+
+  if (!student.email || !student.email.trim()) {
+    missing.push({ key: 'email', label: 'Sem E-mail', shortLabel: 'E-mail' });
+  }
+
+  return missing;
 };
 
 export const StudentsView = () => {
@@ -84,12 +132,14 @@ export const StudentsView = () => {
   const { invoices } = useInvoices(isAdmin || permissions.finance);
   const { evaluations } = useEvaluations(true, isAdmin || permissions.students);
   const { graduations } = useGraduations(true, isAdmin || permissions.students);
+  const { categories: attendanceCategories } = useAttendanceCategories();
   const [searchTerm, setSearchTerm] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<any>(null);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
   const [modalityFilter, setModalityFilter] = useState("Todas");
+  const [missingInfoFilter, setMissingInfoFilter] = useState<'all' | 'incomplete' | 'no_photo' | 'no_phone' | 'no_birthdate' | 'no_doc' | 'no_plan' | 'no_address'>('all');
   const [activeSubTab, setActiveSubTab] = useState('info');
   const [isEvaluationModalOpen, setIsEvaluationModalOpen] = useState(false);
   const [isGraduationModalOpen, setIsGraduationModalOpen] = useState(false);
@@ -138,6 +188,19 @@ export const StudentsView = () => {
     modalities: ['Jiu-Jitsu'] as string[],
     muayThaiGraduation: 'Branca'
   });
+
+  const availableCategoryOptions = useMemo(() => {
+    const list = ['Adulto', 'Juvenil', 'Infantil', 'Master'];
+    attendanceCategories.forEach(c => {
+      if (c.name && c.name.trim() && !list.includes(c.name.trim())) {
+        list.push(c.name.trim());
+      }
+    });
+    if (formData.category && formData.category.trim() && !list.includes(formData.category.trim())) {
+      list.push(formData.category.trim());
+    }
+    return list;
+  }, [attendanceCategories, formData.category]);
 
   const muayThaiGraduations = [
     'Branca', 'Branca Ponta Amarela', 'Amarela', 'Amarela Ponta Laranja',
@@ -323,6 +386,121 @@ export const StudentsView = () => {
     }
   };
 
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error("Por favor, selecione um arquivo de imagem válido.");
+      return;
+    }
+
+    const loadingToast = toast.loading("Processando foto do aluno...");
+
+    try {
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const dataUrl = e.target?.result as string;
+        if (!dataUrl) {
+          toast.error("Erro ao ler arquivo de imagem.", { id: loadingToast });
+          return;
+        }
+
+        const img = new Image();
+        img.onload = async () => {
+          const canvas = document.createElement('canvas');
+          const maxDim = 800;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > maxDim) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            }
+          } else {
+            if (height > maxDim) {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+          }
+
+          const resizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+          let descriptorStr: string | null = null;
+          try {
+            await loadModels();
+            const detection = await getFaceDescriptor(canvas);
+            if (detection) {
+              descriptorStr = JSON.stringify(Array.from(detection.descriptor));
+            }
+          } catch (err) {
+            console.warn("Extratoc biometria não identificou rosto com precisão no upload:", err);
+          }
+
+          setFormData(prev => ({
+            ...prev,
+            facePhoto: resizedDataUrl,
+            faceDescriptor: descriptorStr || prev.faceDescriptor
+          }));
+
+          if (descriptorStr) {
+            toast.success("Foto carregada e biometria facial reconhecida com sucesso!", { id: loadingToast });
+          } else {
+            toast.success("Foto do aluno enviada com sucesso!", { id: loadingToast });
+          }
+        };
+
+        img.onerror = () => {
+          toast.error("Erro ao processar imagem.", { id: loadingToast });
+        };
+
+        img.src = dataUrl;
+      };
+
+      reader.readAsDataURL(file);
+    } catch (error) {
+      console.error("Erro ao fazer upload da foto:", error);
+      toast.error("Erro ao carregar a foto do aluno.", { id: loadingToast });
+    } finally {
+      if (event.target) event.target.value = '';
+    }
+  };
+
+  const handleRequestPhotoViaWhatsApp = (student: any) => {
+    if (!student?.phone) {
+      toast.error("Aluno sem telefone cadastrado.");
+      return;
+    }
+
+    const message = `Olá ${student.name}, tudo bem? Aqui é da ${gymInfo?.name || 'Academia'}. Estamos atualizando o cadastro dos nossos atletas. Poderia nos enviar uma foto sua de rosto bem nítida (selfie ou foto de frente) para anexarmos ao seu perfil no sistema? Oss!`;
+
+    const encodedMessage = encodeURIComponent(message);
+    const phone = student.phone.replace(/\D/g, "");
+    window.open(`https://wa.me/55${phone}?text=${encodedMessage}`, "_blank");
+  };
+
+  const handleRequestPhotoFromForm = () => {
+    if (!formData.phone) {
+      toast.error("Informe o telefone do aluno primeiro para solicitar a foto via WhatsApp.");
+      return;
+    }
+    const studentName = formData.name || 'Aluno';
+    const message = `Olá ${studentName}, tudo bem? Aqui é da ${gymInfo?.name || 'Academia'}. Estamos atualizando o cadastro dos nossos atletas. Poderia nos enviar uma foto sua de rosto bem nítida (selfie ou foto de frente) para anexarmos ao seu perfil no sistema? Oss!`;
+    const encodedMessage = encodeURIComponent(message);
+    const phone = formData.phone.replace(/\D/g, "");
+    window.open(`https://wa.me/55${phone}?text=${encodedMessage}`, "_blank");
+  };
+
   const handleWhatsAppContact = (student: any) => {
     if (!student?.phone) {
       toast.error("Aluno sem telefone cadastrado.");
@@ -343,12 +521,72 @@ export const StudentsView = () => {
     window.open(`https://wa.me/55${phone}?text=${encodedMessage}`, "_blank");
   };
 
+  const activeStudentsList = useMemo(() => {
+    return students.filter((s: any) => showArchived ? s.status === 'Archived' : s.status !== 'Archived');
+  }, [students, showArchived]);
+
+  const incompleteStats = useMemo(() => {
+    let totalIncomplete = 0;
+    let noPhoto = 0;
+    let noPhone = 0;
+    let noBirthdate = 0;
+    let noDoc = 0;
+    let noPlan = 0;
+    let noAddress = 0;
+
+    activeStudentsList.forEach((s: any) => {
+      const missing = getStudentMissingFields(s);
+      if (missing.length > 0) {
+        totalIncomplete++;
+        missing.forEach(m => {
+          if (m.key === 'photo') noPhoto++;
+          if (m.key === 'phone') noPhone++;
+          if (m.key === 'birthDate') noBirthdate++;
+          if (m.key === 'doc') noDoc++;
+          if (m.key === 'plan') noPlan++;
+          if (m.key === 'address') noAddress++;
+        });
+      }
+    });
+
+    return {
+      totalIncomplete,
+      noPhoto,
+      noPhone,
+      noBirthdate,
+      noDoc,
+      noPlan,
+      noAddress
+    };
+  }, [activeStudentsList]);
+
   const filteredStudents = students.filter((s: any) => {
     const matchesSearch = (s.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         (s.email || "").toLowerCase().includes(searchTerm.toLowerCase());
+                         (s.email || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+                         (s.phone || "").includes(searchTerm);
     const matchesArchived = showArchived ? s.status === 'Archived' : s.status !== 'Archived';
     const matchesModality = modalityFilter === "Todas" || (s.modalities && s.modalities.includes(modalityFilter));
-    return matchesSearch && matchesArchived && matchesModality;
+
+    const missingFields = getStudentMissingFields(s);
+    let matchesMissing = true;
+
+    if (missingInfoFilter === 'incomplete') {
+      matchesMissing = missingFields.length > 0;
+    } else if (missingInfoFilter === 'no_photo') {
+      matchesMissing = missingFields.some(f => f.key === 'photo');
+    } else if (missingInfoFilter === 'no_phone') {
+      matchesMissing = missingFields.some(f => f.key === 'phone');
+    } else if (missingInfoFilter === 'no_birthdate') {
+      matchesMissing = missingFields.some(f => f.key === 'birthDate');
+    } else if (missingInfoFilter === 'no_doc') {
+      matchesMissing = missingFields.some(f => f.key === 'doc');
+    } else if (missingInfoFilter === 'no_plan') {
+      matchesMissing = missingFields.some(f => f.key === 'plan');
+    } else if (missingInfoFilter === 'no_address') {
+      matchesMissing = missingFields.some(f => f.key === 'address');
+    }
+
+    return matchesSearch && matchesArchived && matchesModality && matchesMissing;
   });
 
   const handleSaveEvaluation = async (e: React.FormEvent) => {
@@ -464,101 +702,336 @@ export const StudentsView = () => {
       </header>
 
       <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[32px]">
-        <div className="flex flex-col md:flex-row gap-4 mb-8">
-          <div className="relative flex-1">
-            <Search className="absolute w-5 h-5 text-gray-400 left-4 top-1/2 -translate-y-1/2" />
-            <input 
-              type="text" 
-              placeholder="Buscar por nome ou email..." 
-              className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 transition-all outline-none"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <div className="flex gap-2 shrink-0 overflow-x-auto pb-2 md:pb-0 scrollbar-none">
-            {['Todas', 'Jiu-Jitsu', 'Muay Thai'].map((mod) => (
+        <div className="space-y-4 mb-8">
+          <div className="flex flex-col lg:flex-row gap-4">
+            <div className="relative flex-1">
+              <Search className="absolute w-5 h-5 text-gray-400 left-4 top-1/2 -translate-y-1/2" />
+              <input 
+                type="text" 
+                placeholder="Buscar por nome, email ou telefone..." 
+                className="w-full pl-12 pr-4 py-4 bg-gray-50 dark:bg-white/5 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 transition-all outline-none"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2 shrink-0 items-center">
+              {/* Modalidade Filter */}
+              <div className="flex gap-1.5 bg-gray-50 dark:bg-white/5 p-1 rounded-2xl">
+                {['Todas', 'Jiu-Jitsu', 'Muay Thai'].map((mod) => (
+                  <button
+                    key={mod}
+                    onClick={() => setModalityFilter(mod)}
+                    className={cn(
+                      "px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all whitespace-nowrap",
+                      modalityFilter === mod
+                        ? "bg-black text-white dark:bg-white dark:text-black shadow-sm"
+                        : "text-gray-500 hover:text-black dark:hover:text-white"
+                    )}
+                  >
+                    {mod}
+                  </button>
+                ))}
+              </div>
+
+              {/* Main Cadastros Incompletos Toggle Button */}
               <button
-                key={mod}
-                onClick={() => setModalityFilter(mod)}
+                type="button"
+                onClick={() => setMissingInfoFilter(prev => prev === 'all' ? 'incomplete' : 'all')}
                 className={cn(
-                  "px-6 py-4 rounded-2xl text-xs font-black uppercase tracking-widest transition-all border whitespace-nowrap",
-                  modalityFilter === mod
-                    ? "bg-black text-white border-black"
-                    : "bg-gray-50 text-gray-500 border-transparent hover:bg-gray-100"
+                  "px-5 py-3 rounded-2xl text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 border shadow-sm",
+                  missingInfoFilter !== 'all'
+                    ? "bg-amber-500 text-white border-amber-600 shadow-amber-500/20"
+                    : "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/40 hover:bg-amber-100"
                 )}
               >
-                {mod}
+                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform" />
+                <span>Cadastros Incompletos</span>
+                {incompleteStats.totalIncomplete > 0 && (
+                  <span className={cn(
+                    "px-2 py-0.5 rounded-full text-[10px] font-black",
+                    missingInfoFilter !== 'all'
+                      ? "bg-white text-amber-900"
+                      : "bg-amber-600 text-white"
+                  )}>
+                    {incompleteStats.totalIncomplete}
+                  </span>
+                )}
               </button>
-            ))}
+            </div>
           </div>
+
+          {/* Sub-pills for specific missing fields when filtering incomplete registrations */}
+          {missingInfoFilter !== 'all' && (
+            <div className="p-4 bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40 rounded-2xl space-y-3 animate-in slide-in-from-top-2 duration-300">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-amber-900 dark:text-amber-300 uppercase italic tracking-wider flex items-center gap-1.5">
+                  <Filter className="w-3.5 h-3.5" />
+                  Filtrar Pendência Específica:
+                </span>
+                <button
+                  onClick={() => setMissingInfoFilter('all')}
+                  className="text-xs font-bold text-amber-700 hover:text-amber-900 dark:text-amber-400 underline"
+                >
+                  Exibir Todos os Alunos
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => setMissingInfoFilter('incomplete')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border",
+                    missingInfoFilter === 'incomplete'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  Todas Pendências ({incompleteStats.totalIncomplete})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_photo')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_photo'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <Camera className="w-3.5 h-3.5" />
+                  Sem Foto ({incompleteStats.noPhoto})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_phone')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_phone'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  Sem Telefone ({incompleteStats.noPhone})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_birthdate')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_birthdate'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <CalendarIcon className="w-3.5 h-3.5" />
+                  Sem Data Nasc. ({incompleteStats.noBirthdate})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_doc')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_doc'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <FileWarning className="w-3.5 h-3.5" />
+                  Sem CPF/RG ({incompleteStats.noDoc})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_plan')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_plan'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  Sem Plano ({incompleteStats.noPlan})
+                </button>
+
+                <button
+                  onClick={() => setMissingInfoFilter('no_address')}
+                  className={cn(
+                    "px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5",
+                    missingInfoFilter === 'no_address'
+                      ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                      : "bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60 hover:bg-amber-100"
+                  )}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  Sem Endereço ({incompleteStats.noAddress})
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredStudents.length > 0 ? filteredStudents.map(student => (
-            <div key={`student-${student.id}`} className="group p-6 bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 rounded-[32px] hover:shadow-xl transition-all relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4">
-                <div className={cn(
-                  "px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest",
-                  student.status === 'Active' ? "bg-emerald-100 text-emerald-700" : 
-                  student.status === 'Archived' ? "bg-rose-100 text-rose-700" : "bg-gray-200 text-gray-700"
-                )}>
-                  {student.status === 'Active' ? 'Ativo' : student.status === 'Archived' ? 'Arquivado' : 'Inativo'}
-                </div>
-                {getOverdueCount(student) > 0 && (
-                  <div className="mt-1 px-3 py-1 bg-rose-600 text-white rounded-full text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-1 shadow-sm">
-                    <AlertCircle className="w-2.5 h-2.5" />
-                    {getOverdueCount(student)} atrasada{getOverdueCount(student) > 1 ? 's' : ''}
+          {filteredStudents.length > 0 ? filteredStudents.map(student => {
+            const missingFields = getStudentMissingFields(student);
+            return (
+            <div key={`student-${student.id}`} className="group p-6 bg-white dark:bg-gray-900 border border-gray-100 dark:border-white/5 rounded-[32px] hover:shadow-xl transition-all relative overflow-hidden flex flex-col justify-between">
+              <div>
+                <div className="absolute top-0 right-0 p-4 flex flex-col items-end gap-1">
+                  <div className={cn(
+                    "px-3 py-1 rounded-full text-[8px] font-black uppercase tracking-widest",
+                    student.status === 'Active' ? "bg-emerald-100 text-emerald-700" : 
+                    student.status === 'Archived' ? "bg-rose-100 text-rose-700" : "bg-gray-200 text-gray-700"
+                  )}>
+                    {student.status === 'Active' ? 'Ativo' : student.status === 'Archived' ? 'Arquivado' : 'Inativo'}
                   </div>
-                )}
-              </div>
-              
-              <div className="flex items-center gap-4 mb-6">
-                <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center text-2xl font-black text-gray-500 overflow-hidden shadow-inner">
-                  {student.facePhoto ? (
-                    <img src={student.facePhoto} className="w-full h-full object-cover" alt="" />
-                  ) : student.name.charAt(0)}
-                </div>
-                <div>
-                  <h3 className="font-bold text-gray-900 leading-tight">{student.name}</h3>
-                  <div className="flex flex-col gap-1 mt-1">
-                    {(student.modalities || ['Jiu-Jitsu']).includes('Jiu-Jitsu') && (
-                      <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: getBeltColor(student.belt, belts) }} />
-                        <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">BJJ: {normalizeBeltName(student.belt)}</span>
-                      </div>
-                    )}
-                    {(student.modalities || []).includes('Muay Thai') && (
-                      <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
-                        <span className="text-[9px] font-bold text-gray-500 uppercase tracking-wider">MT: {student.muayThaiGraduation || 'Branca'}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3 mb-6">
-                <div className="flex items-center justify-between text-gray-600">
-                  <div className="flex items-center gap-3">
-                    <Phone className="w-4 h-4" />
-                    <span className="text-xs font-semibold">{student.phone || 'N/A'}</span>
-                  </div>
-                  {student.phone && (
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleWhatsAppContact(student);
-                      }}
-                      className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-100 transition-colors"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5" />
-                    </button>
+                  {getOverdueCount(student) > 0 && (
+                    <div className="px-3 py-1 bg-rose-600 text-white rounded-full text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-1 shadow-sm">
+                      <AlertCircle className="w-2.5 h-2.5" />
+                      {getOverdueCount(student)} atrasada{getOverdueCount(student) > 1 ? 's' : ''}
+                    </div>
+                  )}
+                  {missingFields.length > 0 && (
+                    <div className="px-2.5 py-1 bg-amber-500 text-white rounded-full text-[8px] font-black uppercase tracking-widest flex items-center justify-center gap-1 shadow-sm">
+                      <AlertTriangle className="w-2.5 h-2.5" />
+                      {missingFields.length} {missingFields.length === 1 ? 'pendência' : 'pendências'}
+                    </div>
                   )}
                 </div>
-                <div className="flex items-center gap-3 text-gray-600">
-                  <Mail className="w-4 h-4 ml-[1px]" />
-                  <span className="text-xs font-semibold truncate">{student.email || 'Sem e-mail'}</span>
+                
+                <div className="flex items-center gap-4 mb-5 pr-20">
+                  <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-white/10 flex items-center justify-center text-2xl font-black text-gray-500 overflow-hidden shadow-inner shrink-0 relative">
+                    {student.facePhoto ? (
+                      <img src={student.facePhoto} className="w-full h-full object-cover" alt="" />
+                    ) : (
+                      <span className="uppercase">{student.name.charAt(0)}</span>
+                    )}
+                    {!student.facePhoto && (
+                      <span className="absolute bottom-0 inset-x-0 bg-amber-500 text-white text-[8px] font-black uppercase text-center py-0.5">Sem foto</span>
+                    )}
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900 dark:text-white leading-tight">{student.name}</h3>
+                    <div className="flex flex-col gap-1 mt-1">
+                      {(student.modalities || ['Jiu-Jitsu']).includes('Jiu-Jitsu') && (
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: getBeltColor(student.belt, belts) }} />
+                          <span className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">BJJ: {normalizeBeltName(student.belt)}</span>
+                        </div>
+                      )}
+                      {(student.modalities || []).includes('Muay Thai') && (
+                        <div className="flex items-center gap-2">
+                          <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                          <span className="text-[9px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">MT: {student.muayThaiGraduation || 'Branca'}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 </div>
+
+                <div className="space-y-2.5 mb-4">
+                  <div className="flex items-center justify-between text-gray-600 dark:text-gray-300">
+                    <div className="flex items-center gap-2.5 text-xs font-semibold">
+                      <Phone className="w-4 h-4 text-gray-400" />
+                      <span className={cn(!student.phone && "text-amber-600 italic font-normal")}>{student.phone || 'Sem telefone'}</span>
+                    </div>
+                    {student.phone && (
+                      <div className="flex items-center gap-1.5">
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleWhatsAppContact(student);
+                          }}
+                          className="p-1.5 bg-emerald-50 text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300 rounded-lg hover:bg-emerald-100 transition-colors"
+                          title="Mensagem no WhatsApp"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                        </button>
+                        <button 
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRequestPhotoViaWhatsApp(student);
+                          }}
+                          className="p-1.5 bg-amber-50 text-amber-600 dark:bg-amber-950/50 dark:text-amber-400 rounded-lg hover:bg-amber-100 transition-colors flex items-center gap-1 text-[10px] font-bold"
+                          title="Pedir Foto do Aluno via WhatsApp"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2.5 text-xs font-semibold text-gray-600 dark:text-gray-300">
+                    <Mail className="w-4 h-4 text-gray-400 shrink-0" />
+                    <span className={cn("truncate", !student.email && "text-amber-600 italic font-normal")}>{student.email || 'Sem e-mail'}</span>
+                  </div>
+                </div>
+
+                {/* Missing Information Tag Box */}
+                {missingFields.length > 0 && (
+                  <div className="mb-4 p-3 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/60 dark:border-amber-800/40 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1">
+                        <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        Cadastro Incompleto ({missingFields.length})
+                      </span>
+                      {(isAdmin || isReceptionist || permissions.students) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStudent(student);
+                            const studentData = { ...student };
+                            if (student.nextPaymentDate?.seconds) {
+                              studentData.nextPaymentDate = format(new Date(student.nextPaymentDate.seconds * 1000), 'yyyy-MM-dd');
+                            } else if (student.nextPaymentDate instanceof Date) {
+                              studentData.nextPaymentDate = format(student.nextPaymentDate, 'yyyy-MM-dd');
+                            }
+                            setFormData({
+                              name: studentData.name || '',
+                              email: studentData.email || '',
+                              phone: studentData.phone || '',
+                              messagePhone: studentData.messagePhone || '',
+                              birthDate: studentData.birthDate || '',
+                              cep: studentData.cep || '',
+                              address: studentData.address || '',
+                              number: studentData.number || '',
+                              occupation: studentData.occupation || '',
+                              education: studentData.education || '',
+                              belt: studentData.belt || 'Branca',
+                              stripes: studentData.stripes || 0,
+                              status: studentData.status || 'Active',
+                              category: studentData.category || 'Adulto',
+                              guardianName: studentData.guardianName || '',
+                              guardianDoc: studentData.guardianDoc || '',
+                              guardianEmail: studentData.guardianEmail || '',
+                              guardianPhone: studentData.guardianPhone || '',
+                              guardianOccupation: studentData.guardianOccupation || '',
+                              facialId: studentData.facialId || '',
+                              monthlyFee: studentData.monthlyFee || 150,
+                              planId: studentData.planId || '',
+                              gympassId: studentData.gympassId || '',
+                              nextPaymentDate: studentData.nextPaymentDate || format(new Date(), 'yyyy-MM-dd'),
+                              facePhoto: studentData.facePhoto || null,
+                              faceDescriptor: studentData.faceDescriptor || null,
+                              modalities: studentData.modalities || ['Jiu-Jitsu']
+                            } as any);
+                            setIsModalOpen(true);
+                          }}
+                          className="text-[10px] font-bold text-amber-800 dark:text-amber-300 hover:underline bg-amber-100/80 dark:bg-amber-900/60 px-2 py-0.5 rounded-lg"
+                        >
+                          Completar Cadastro
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {missingFields.map(f => (
+                        <span key={f.key} className="px-2 py-0.5 bg-white dark:bg-gray-800 text-amber-900 dark:text-amber-200 border border-amber-200 dark:border-amber-800/50 rounded-lg text-[9px] font-bold">
+                          {f.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2 pt-6 border-t border-gray-50 dark:border-white/5">
@@ -630,15 +1103,32 @@ export const StudentsView = () => {
                 )}
               </div>
             </div>
-          )) : (
+          ); }) : (
             <div className="col-span-full py-20 flex flex-col items-center justify-center text-center bg-white dark:bg-gray-900 border border-dashed border-gray-200 dark:border-white/10 rounded-[40px]">
               <div className="p-6 bg-gray-50 dark:bg-white/5 rounded-full mb-4">
-                <Users className="w-12 h-12 text-gray-300 dark:text-gray-600" />
+                {missingInfoFilter !== 'all' ? (
+                  <CheckCircle2 className="w-12 h-12 text-emerald-500" />
+                ) : (
+                  <Users className="w-12 h-12 text-gray-300 dark:text-gray-600" />
+                )}
               </div>
-              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Nenhum aluno encontrado</h3>
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white">
+                {missingInfoFilter !== 'all' ? 'Nenhum cadastro com esta pendência!' : 'Nenhum aluno encontrado'}
+              </h3>
               <p className="text-sm text-gray-400 max-w-xs mt-2 italic">
-                Não encontramos nenhum aluno para os filtros selecionados ou para o termo de busca.
+                {missingInfoFilter !== 'all' 
+                  ? 'Todos os alunos dessa categoria estão com esta informação devidamente cadastrada no sistema.'
+                  : 'Não encontramos nenhum aluno para os filtros selecionados ou para o termo de busca.'}
               </p>
+              {missingInfoFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setMissingInfoFilter('all')}
+                  className="mt-4 px-4 py-2 bg-black text-white dark:bg-white dark:text-black font-bold text-xs rounded-xl hover:opacity-90 transition-opacity"
+                >
+                  Ver Todos os Alunos
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -676,6 +1166,17 @@ export const StudentsView = () => {
                               <span className="text-xs font-bold text-gray-900">{selectedStudent.muayThaiGraduation || 'Branca'}</span>
                             </div>
                           </div>
+                        )}
+                        {selectedStudent.phone && (
+                          <button
+                            type="button"
+                            onClick={() => handleRequestPhotoViaWhatsApp(selectedStudent)}
+                            className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-xl text-[10px] font-bold flex items-center gap-1.5 hover:bg-emerald-100 transition-colors border border-emerald-200/50"
+                            title="Pedir foto pelo WhatsApp"
+                          >
+                            <Camera className="w-3 h-3 text-emerald-600" />
+                            Pedir Foto via WhatsApp
+                          </button>
                         )}
                       </div>
                     </div>
@@ -1076,9 +1577,11 @@ export const StudentsView = () => {
                               : (b.category ? b.category.split('/').map((c: string) => c.trim()).filter(Boolean) : []);
                             if (cats.length === 0) return true;
                             if (cats.some(c => ['todas', 'ambas', 'todas / ambas'].includes(c.toLowerCase()))) return true;
-                            if (cats.some(c => c.toLowerCase() === selectedStudent.category.toLowerCase())) return true;
-                            if (selectedStudent.category === 'Infantil' && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
-                            if (selectedStudent.category === 'Juvenil' && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
+                            const catLower = (selectedStudent.category || '').toLowerCase();
+                            if (cats.some(c => c.toLowerCase() === catLower)) return true;
+                            if (catLower.includes('adulto') && cats.some(c => c.toLowerCase().includes('adulto'))) return true;
+                            if ((catLower.includes('infantil') || catLower.includes('kids') || catLower.includes('teen')) && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
+                            if (catLower.includes('juvenil') && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
                             return false;
                           })
                           .map((b: any, index: number) => (
@@ -1281,13 +1784,15 @@ export const StudentsView = () => {
                     <div className="space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Categoria</label>
                       <select 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none font-semibold text-gray-900"
                         value={formData.category}
                         onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                       >
-                        <option value="Adulto">Adulto</option>
-                        <option value="Juvenil">Juvenil</option>
-                        <option value="Infantil">Infantil</option>
+                        {availableCategoryOptions.map(cat => (
+                          <option key={cat} value={cat}>
+                            {cat}
+                          </option>
+                        ))}
                       </select>
                     </div>
                     <div className="space-y-2">
@@ -1367,9 +1872,11 @@ export const StudentsView = () => {
                               : (b.category ? b.category.split('/').map((c: string) => c.trim()).filter(Boolean) : []);
                             if (cats.length === 0) return true;
                             if (cats.some(c => ['todas', 'ambas', 'todas / ambas'].includes(c.toLowerCase()))) return true;
-                            if (cats.some(c => c.toLowerCase() === formData.category.toLowerCase())) return true;
-                            if (formData.category === 'Infantil' && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
-                            if (formData.category === 'Juvenil' && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
+                            const catLower = (formData.category || '').toLowerCase();
+                            if (cats.some(c => c.toLowerCase() === catLower)) return true;
+                            if (catLower.includes('adulto') && cats.some(c => c.toLowerCase().includes('adulto'))) return true;
+                            if ((catLower.includes('infantil') || catLower.includes('kids') || catLower.includes('teen')) && cats.some(c => ['kids', 'infantil', 'juvenil'].includes(c.toLowerCase()))) return true;
+                            if (catLower.includes('juvenil') && cats.some(c => ['juvenil', 'adulto'].includes(c.toLowerCase()))) return true;
                             return false;
                           })
                           .map((b: any, index: number) => (
@@ -1507,8 +2014,32 @@ export const StudentsView = () => {
                     )}
 
                     <div className="md:col-span-2 space-y-4">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Reconhecimento Facial</label>
-                      <div className="flex flex-col items-center gap-4 p-6 bg-gray-50 rounded-[32px] border-2 border-dashed border-gray-200">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">
+                          Foto do Aluno e Biometria Facial
+                        </label>
+                        {formData.phone && (
+                          <button
+                            type="button"
+                            onClick={handleRequestPhotoFromForm}
+                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300 px-3 py-1.5 rounded-xl hover:bg-emerald-100 transition-colors border border-emerald-200/50"
+                            title="Enviar mensagem no WhatsApp do aluno pedindo uma foto de rosto"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            Pedir Foto via WhatsApp
+                          </button>
+                        )}
+                      </div>
+
+                      <input 
+                        type="file" 
+                        ref={fileInputRef} 
+                        onChange={handleFileUpload} 
+                        accept="image/*" 
+                        className="hidden" 
+                      />
+
+                      <div className="flex flex-col items-center justify-center gap-4 p-6 bg-gray-50 dark:bg-white/5 rounded-[32px] border-2 border-dashed border-gray-200 dark:border-white/10">
                         {isCapturing ? (
                           <div className="space-y-4 w-full flex flex-col items-center">
                             <video 
@@ -1520,11 +2051,11 @@ export const StudentsView = () => {
                                 facingMode === 'user' && "-scale-x-100"
                               )}
                             />
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2 justify-center">
                               <button 
                                 type="button"
                                 onClick={toggleCamera}
-                                className="px-4 py-2 bg-blue-500 text-white font-bold rounded-xl hover:bg-blue-600 transition-all flex items-center gap-2"
+                                className="px-4 py-2 bg-blue-500 text-white font-bold rounded-xl hover:bg-blue-600 transition-all flex items-center gap-2 text-xs"
                                 title="Inverter Câmera"
                               >
                                 <RefreshCw className="w-4 h-4" />
@@ -1533,45 +2064,108 @@ export const StudentsView = () => {
                               <button 
                                 type="button"
                                 onClick={takePhoto}
-                                className="px-6 py-2 bg-emerald-500 text-white font-bold rounded-xl hover:bg-emerald-600 transition-all"
+                                className="px-6 py-2 bg-emerald-500 text-white font-bold rounded-xl hover:bg-emerald-600 transition-all text-xs"
                               >
                                 Capturar Rosto
                               </button>
                               <button 
                                 type="button"
                                 onClick={stopCamera}
-                                className="px-6 py-2 bg-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-300 transition-all"
+                                className="px-6 py-2 bg-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-300 transition-all text-xs"
                               >
                                 Cancelar
                               </button>
                             </div>
                           </div>
                         ) : (
-                          <div className="flex flex-col items-center gap-4">
+                          <div className="flex flex-col items-center gap-4 w-full">
                             {(formData as any).facePhoto ? (
-                              <div className="relative group">
-                                <img 
-                                  src={(formData as any).facePhoto} 
-                                  className="w-32 h-32 rounded-2xl object-cover shadow-md" 
-                                  alt="Facial" 
-                                />
-                                <button 
-                                  type="button"
-                                  onClick={handleCaptureFace}
-                                  className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex items-center justify-center text-white font-bold text-xs"
-                                >
-                                  Alterar
-                                </button>
+                              <div className="flex flex-col items-center gap-3">
+                                <div className="relative group">
+                                  <img 
+                                    src={(formData as any).facePhoto} 
+                                    className="w-36 h-36 rounded-3xl object-cover shadow-lg border-2 border-gray-100 dark:border-white/10" 
+                                    alt="Foto do Aluno" 
+                                  />
+                                </div>
+
+                                <div className="flex flex-wrap items-center justify-center gap-2">
+                                  <button 
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="px-4 py-2 bg-black text-white dark:bg-white dark:text-black font-bold text-xs rounded-xl hover:opacity-90 transition-colors flex items-center gap-1.5 shadow-sm"
+                                  >
+                                    <Upload className="w-3.5 h-3.5" />
+                                    Trocar Foto (Upload)
+                                  </button>
+                                  <button 
+                                    type="button"
+                                    onClick={handleCaptureFace}
+                                    className="px-4 py-2 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 font-bold text-xs rounded-xl hover:bg-gray-200 transition-colors flex items-center gap-1.5"
+                                  >
+                                    <Camera className="w-3.5 h-3.5" />
+                                    Usar Câmera
+                                  </button>
+                                  <button 
+                                    type="button"
+                                    onClick={() => {
+                                      setFormData(prev => ({ ...prev, facePhoto: null, faceDescriptor: null }));
+                                      toast.success("Foto removida.");
+                                    }}
+                                    className="px-4 py-2 bg-rose-50 text-rose-600 font-bold text-xs rounded-xl hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Remover
+                                  </button>
+                                </div>
                               </div>
                             ) : (
-                              <button 
-                                type="button"
-                                onClick={handleCaptureFace}
-                                className="flex flex-col items-center gap-2 text-gray-400 hover:text-black transition-colors"
-                              >
-                                <Scan className="w-12 h-12" />
-                                <span className="text-xs font-bold uppercase tracking-wider">Cadastrar Biometria Facial</span>
-                              </button>
+                              <div className="flex flex-col items-center gap-3 py-2 w-full max-w-md">
+                                <div className="w-14 h-14 rounded-3xl bg-amber-50 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-sm">
+                                  <Upload className="w-7 h-7" />
+                                </div>
+                                <div className="text-center space-y-1">
+                                  <h4 className="text-sm font-bold text-gray-900 dark:text-white">Adicionar Foto do Aluno</h4>
+                                  <p className="text-xs text-gray-500 font-medium">
+                                    Faça o upload de uma foto da galeria/computador, tire uma foto pela webcam ou peça a foto ao aluno no WhatsApp.
+                                  </p>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full pt-1">
+                                  <button 
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="w-full py-3 px-4 bg-black text-white dark:bg-white dark:text-black font-black text-xs uppercase italic tracking-wider rounded-2xl hover:opacity-90 transition-all flex items-center justify-center gap-2 shadow-md"
+                                  >
+                                    <Upload className="w-4 h-4" />
+                                    Upload de Foto
+                                  </button>
+
+                                  <button 
+                                    type="button"
+                                    onClick={handleCaptureFace}
+                                    className="w-full py-3 px-4 bg-gray-100 dark:bg-white/10 text-gray-800 dark:text-gray-200 font-bold text-xs uppercase italic tracking-wider rounded-2xl hover:bg-gray-200 dark:hover:bg-white/20 transition-all flex items-center justify-center gap-2"
+                                  >
+                                    <Scan className="w-4 h-4" />
+                                    Tirar na Câmera
+                                  </button>
+                                </div>
+
+                                {formData.phone ? (
+                                  <button
+                                    type="button"
+                                    onClick={handleRequestPhotoFromForm}
+                                    className="w-full py-2.5 px-4 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold text-xs rounded-2xl hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 border border-emerald-200/50"
+                                  >
+                                    <MessageSquare className="w-4 h-4 text-emerald-600" />
+                                    Pedir Foto ao Aluno via WhatsApp
+                                  </button>
+                                ) : (
+                                  <p className="text-[10px] text-gray-400 font-semibold italic text-center">
+                                    💡 Dica: Preencha o telefone do aluno para solicitar a foto diretamente pelo WhatsApp.
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </div>
                         )}

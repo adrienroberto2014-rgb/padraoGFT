@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import toast from 'react-hot-toast';
 import { 
   Users, 
   CheckCircle2, 
@@ -9,7 +10,13 @@ import {
   AlertTriangle,
   TrendingUp,
   BarChart3,
-  ShoppingCart
+  ShoppingCart,
+  Cake,
+  MessageSquare,
+  Send,
+  Copy,
+  Sparkles,
+  X
 } from 'lucide-react';
 import { format, startOfWeek, endOfWeek, isWithinInterval, parseISO, setYear } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -64,6 +71,54 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
   const [lowStockProducts, setLowStockProducts] = useState<any[]>([]);
   const [presenceData, setPresenceData] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'overview' | 'analysis'>('overview');
+
+  // WhatsApp Birthday Group Message Modal state
+  const [isGroupWhatsAppModalOpen, setIsGroupWhatsAppModalOpen] = useState(false);
+  const [customGroupMessage, setCustomGroupMessage] = useState('');
+
+  const handleOpenGroupWhatsAppModal = () => {
+    if (!birthdays || birthdays.length === 0) {
+      toast.error('Nenhum aniversariante registrado esta semana.');
+      return;
+    }
+
+    const academyName = gymInfo?.name || 'Nossa Academia';
+    const now = new Date();
+
+    let msg = `🎉 *ANIVERSARIANTES DA SEMANA - ${academyName.toUpperCase()}* 🎉\n\n`;
+    msg += `Desejamos um feliz aniversário aos nossos alunos e atletas que comemoram mais um ano de vida esta semana! 🥳🎂\n\n`;
+
+    birthdays.forEach((student: any) => {
+      try {
+        const bdayDate = parseISO(student.birthDate);
+        const isToday = format(now, 'MM-dd') === format(bdayDate, 'MM-dd');
+        const formattedDate = format(bdayDate, 'dd/MM');
+        msg += `🎂 *${student.name}* — ${formattedDate}${isToday ? ' 🎉 *(HOJE!)*' : ''}\n`;
+      } catch {
+        msg += `🎂 *${student.name}*\n`;
+      }
+    });
+
+    msg += `\nQue este novo ciclo traga muita saúde, força, alegria e muita evolução nos treinos!\n`;
+    msg += `A família ${academyName} parabeniza a todos por mais essa conquista! 🥋🥊🏆\n\nOSS! 👊`;
+
+    setCustomGroupMessage(msg);
+    setIsGroupWhatsAppModalOpen(true);
+  };
+
+  const getIndividualWhatsAppUrl = (student: any) => {
+    const phoneClean = student.phone ? student.phone.replace(/\D/g, '') : '';
+    const academyName = gymInfo?.name || 'nossa academia';
+    const firstName = student.name ? student.name.split(' ')[0] : 'Aluno';
+    
+    const text = `Olá ${firstName}! 🎂🎉\n\nToda a equipe da ${academyName} te deseja um feliz aniversário! Muita saúde, paz, conquistas e muita evolução nos treinos! OSS! 🥋🥊`;
+    
+    if (phoneClean) {
+      return `https://api.whatsapp.com/send?phone=${phoneClean}&text=${encodeURIComponent(text)}`;
+    } else {
+      return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    }
+  };
 
   useEffect(() => {
     const now = new Date();
@@ -375,48 +430,85 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
           <div className="col-span-12 lg:col-span-4 space-y-6">
             {/* Birthdays Section */}
             <div className="premium-card p-6">
-              <div className="flex items-center gap-2 mb-6">
-                <div className="p-1.5 bg-rose-50 dark:bg-rose-500/10 rounded-lg">
-                  <TrendingUp className="w-3.5 h-3.5 text-rose-500" />
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 bg-rose-50 dark:bg-rose-500/10 rounded-lg">
+                    <Cake className="w-4 h-4 text-rose-500" />
+                  </div>
+                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Aniversariantes</h3>
                 </div>
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Aniversariantes</h3>
+
+                {birthdays.length > 0 && (
+                  <button
+                    onClick={handleOpenGroupWhatsAppModal}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-sm transition-all hover:scale-[1.02] active:scale-95"
+                    title="Mandar felicitações para o grupo da academia no WhatsApp"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    <span>Grupo WhatsApp</span>
+                  </button>
+                )}
               </div>
+
               <div className="space-y-3">
                 {birthdays.length > 0 ? (
                   birthdays.map(student => {
-                    const bdayDate = parseISO(student.birthDate);
+                    let bdayDate = new Date();
+                    try {
+                      bdayDate = parseISO(student.birthDate);
+                    } catch (e) {
+                      // fallback
+                    }
                     const isToday = format(new Date(), 'MM-dd') === format(bdayDate, 'MM-dd');
                     
                     return (
                       <div key={`birthday-${student.id}`} className={cn(
-                        "flex items-center gap-3 p-3 rounded-xl border transition-all",
-                        isToday ? "bg-rose-50 border-rose-100 dark:bg-rose-500/10 dark:border-rose-500/20 scale-[1.02]" : "bg-white dark:bg-zinc-900 border-zinc-100 dark:border-white/5"
+                        "flex items-center gap-3 p-3 rounded-2xl border transition-all",
+                        isToday ? "bg-rose-50/80 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30 shadow-sm" : "bg-white dark:bg-zinc-900 border-zinc-100 dark:border-white/5"
                       )}>
                         <div className={cn(
-                          "w-9 h-9 rounded-full flex items-center justify-center font-bold text-xs",
-                          isToday ? "bg-rose-500 text-white" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
+                          "w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0",
+                          isToday ? "bg-rose-500 text-white shadow-md shadow-rose-500/30" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
                         )}>
-                          {student.name.charAt(0)}
+                          {student.photoUrl ? (
+                            <img src={student.photoUrl} alt={student.name} className="w-full h-full object-cover rounded-2xl" />
+                          ) : (
+                            student.name.charAt(0)
+                          )}
                         </div>
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-1">
                             <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">{student.name}</p>
-                            <p className="text-[10px] font-bold text-zinc-400 uppercase">
+                            <p className="text-[10px] font-black text-zinc-400 uppercase shrink-0">
                               {format(bdayDate, "dd/MM")}
                             </p>
                           </div>
                           <p className={cn(
                             "text-[10px] font-bold uppercase tracking-tight",
-                            isToday ? "text-rose-500" : "text-zinc-400"
+                            isToday ? "text-rose-600 dark:text-rose-400" : "text-zinc-400"
                           )}>
-                            {isToday ? "It's their day! 🎂" : "Upcoming"}
+                            {isToday ? "Aniversário Hoje! 🎉" : "Esta Semana"}
                           </p>
                         </div>
+
+                        {/* Individual WhatsApp Congratulation Button */}
+                        <a
+                          href={getIndividualWhatsAppUrl(student)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl transition-colors shrink-0"
+                          title={`Enviar parabéns individual para ${student.name.split(' ')[0]} no WhatsApp`}
+                        >
+                          <MessageSquare className="w-4 h-4" />
+                        </a>
                       </div>
                     );
                   })
                 ) : (
-                  <p className="text-[10px] text-zinc-400 text-center py-4 italic uppercase tracking-widest">No birthdays this week</p>
+                  <div className="text-center py-6 px-4 bg-zinc-50 dark:bg-zinc-800/40 rounded-2xl border border-dashed border-zinc-200 dark:border-white/10 space-y-1">
+                    <Cake className="w-6 h-6 text-zinc-300 dark:text-zinc-600 mx-auto" />
+                    <p className="text-xs font-medium text-zinc-400">Nenhum aniversariante esta semana</p>
+                  </div>
                 )}
               </div>
             </div>
@@ -518,6 +610,77 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                 <p className="text-zinc-400 italic text-sm">Dados insuficientes para análise de check-ins.</p>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Group WhatsApp Birthday Modal */}
+      {isGroupWhatsAppModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="bg-white dark:bg-zinc-900 w-full max-w-lg rounded-3xl p-6 shadow-2xl border border-zinc-100 dark:border-white/10 space-y-5">
+            <div className="flex items-center justify-between border-b border-zinc-100 dark:border-white/10 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-2xl flex items-center justify-center font-bold">
+                  <Cake className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-zinc-900 dark:text-white tracking-tight">
+                    Felicitações no Grupo da Academia
+                  </h3>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                    Envie uma mensagem pronta para o grupo no WhatsApp
+                  </p>
+                </div>
+              </div>
+              <button 
+                onClick={() => setIsGroupWhatsAppModalOpen(false)}
+                className="p-2 hover:bg-zinc-100 dark:hover:bg-white/10 rounded-xl text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
+                Mensagem (Você pode personalizar o texto antes de enviar):
+              </label>
+              <textarea
+                rows={8}
+                value={customGroupMessage}
+                onChange={(e) => setCustomGroupMessage(e.target.value)}
+                className="w-full p-4 bg-zinc-50 dark:bg-zinc-800/80 border border-zinc-200 dark:border-white/10 rounded-2xl font-mono text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:ring-2 focus:ring-emerald-500 resize-none leading-relaxed"
+              />
+            </div>
+
+            <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/40 rounded-2xl flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Clique em <b>Abrir no WhatsApp</b> para selecionar o grupo da academia e enviar a mensagem!</span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(customGroupMessage);
+                  toast.success("Mensagem copiada para a área de transferência!");
+                }}
+                className="flex-1 py-3 px-4 bg-zinc-100 dark:bg-white/10 hover:bg-zinc-200 dark:hover:bg-white/20 text-zinc-700 dark:text-zinc-200 font-bold rounded-2xl text-xs flex items-center justify-center gap-2 transition-colors"
+              >
+                <Copy className="w-4 h-4" />
+                <span>Copiar Texto</span>
+              </button>
+
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(customGroupMessage)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setIsGroupWhatsAppModalOpen(false)}
+                className="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black uppercase italic tracking-wider rounded-2xl text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition-all"
+              >
+                <Send className="w-4 h-4" />
+                <span>Abrir no WhatsApp</span>
+              </a>
+            </div>
           </div>
         </div>
       )}
