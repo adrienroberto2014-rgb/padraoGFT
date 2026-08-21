@@ -1,7 +1,13 @@
-import { Firestore, doc, getDoc, setDoc, collection, getDocs, updateDoc, writeBatch, addDoc } from 'firebase/firestore';
+import { Firestore, doc, getDoc, setDoc, collection, getDocs, writeBatch, addDoc } from 'firebase/firestore';
 
 export async function seedTenantData(db: Firestore) {
   const tenantId = 'default_gym';
+  const SEED_KEY = `tenant_seeded_${tenantId}_v2`;
+  
+  if (typeof window !== 'undefined' && localStorage.getItem(SEED_KEY) === 'true') {
+    return;
+  }
+
   const tenantRef = doc(db, 'tenants', tenantId);
   
   try {
@@ -19,30 +25,7 @@ export async function seedTenantData(db: Firestore) {
       });
     }
 
-    // 2. Connect existing users to this tenant
-    const usersRef = collection(db, 'users');
-    const usersSnap = await getDocs(usersRef);
-    
-    const batch = writeBatch(db);
-    let count = 0;
-    
-    usersSnap.forEach((userDoc) => {
-      const data = userDoc.data();
-      if (!data.tenantId) {
-        batch.update(userDoc.ref, { tenantId });
-        count++;
-      }
-    });
-
-    if (count > 0) {
-      await batch.commit();
-      console.log(`Updated ${count} users with default tenantId.`);
-    }
-
-    // 3. Connect other orphan data
-    const collectionsToUpdate = ['students', 'payments', 'checkins', 'classes', 'graduations', 'evaluations', 'plans', 'instructors', 'products', 'sales', 'expenses', 'installments', 'invoices', 'subscriptions', 'belts'];
-    
-    // 4. Seed default belts if empty
+    // 2. Seed default belts only if not present
     const beltsRef = collection(db, 'belts');
     const beltsSnap = await getDocs(beltsRef);
     if (beltsSnap.empty) {
@@ -68,27 +51,10 @@ export async function seedTenantData(db: Firestore) {
       }
     }
 
-    for (const collName of collectionsToUpdate) {
-      const collRef = collection(db, collName);
-      const snap = await getDocs(collRef);
-      
-      const collBatch = writeBatch(db);
-      let collCount = 0;
-      
-      snap.forEach((doc) => {
-        if (!doc.data().tenantId) {
-          collBatch.update(doc.ref, { tenantId });
-          collCount++;
-        }
-      });
-      
-      if (collCount > 0) {
-        await collBatch.commit();
-        console.log(`Updated ${collCount} documents in ${collName} with default tenantId.`);
-      }
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(SEED_KEY, 'true');
     }
-    
   } catch (error) {
-    console.error('Error seeding tenant data:', error);
+    console.warn('Tenant seed skipped or failed (quota or offline):', error);
   }
 }

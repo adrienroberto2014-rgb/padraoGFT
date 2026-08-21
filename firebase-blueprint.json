@@ -254,6 +254,25 @@
       },
       "required": ["saleId", "amount", "installmentNumber", "totalInstallments", "dueDate", "status"]
     },
+    "audit_log": {
+      "title": "AuditLog",
+      "description": "Log of administrative actions including payment status changes",
+      "type": "object",
+      "properties": {
+        "adminId": { "type": "string", "description": "Admin user ID" },
+        "adminName": { "type": "string", "description": "Display name of the admin" },
+        "adminEmail": { "type": "string", "description": "Email of the admin" },
+        "action": { "type": "string", "description": "Action type" },
+        "category": { "type": "string", "description": "Category (payment, student, etc.)" },
+        "studentId": { "type": "string", "description": "ID of affected student" },
+        "studentName": { "type": "string", "description": "Name of affected student" },
+        "description": { "type": "string", "description": "Details of the change" },
+        "details": { "type": "object", "description": "Metadata about previous/new values" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp of the action" },
+        "tenantId": { "type": "string", "description": "Tenant ID" }
+      },
+      "required": ["adminName", "action", "description", "createdAt"]
+    },
     "role": {
       "title": "Role",
       "description": "A user role with specific permissions",
@@ -445,6 +464,10 @@
     "/users/{userId}": {
       "schema": "user",
       "description": "System users"
+    },
+    "/audit_logs/{auditLogId}": {
+      "schema": "audit_log",
+      "description": "Audit and activity logs for administrative payment changes"
     }
   }
 }

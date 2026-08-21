@@ -48,6 +48,7 @@ export const CheckInTabletView = () => {
   const { 
     getTodayPortuguese, 
     findOverlappingClasses, 
+    getAutoMatchedClasses,
     processCheckIn, 
     validateGympassToken,
     validateGympassById 
@@ -71,6 +72,7 @@ export const CheckInTabletView = () => {
   const faceMatcherRef = React.useRef<faceapi.FaceMatcher | null>(null);
   const detectionIntervalRef = React.useRef<any>(null);
   const lastCheckedInWithFacialRef = React.useRef<Record<string, number>>({});
+  const consecutiveMatchesRef = React.useRef<{ studentId: string; count: number }>({ studentId: '', count: 0 });
   const isProcessingFacialRef = React.useRef(false);
   const isClassModalOpenRef = React.useRef(false);
   const studentsRef = React.useRef(students);
@@ -139,8 +141,8 @@ export const CheckInTabletView = () => {
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           facingMode: 'user',
-          width: { ideal: 640 },
-          height: { ideal: 480 }
+          width: { ideal: 1280, min: 640 },
+          height: { ideal: 720, min: 480 }
         } 
       }).catch(async (err) => {
         console.warn("Primary camera constraints failed, trying fallback...", err);
@@ -248,9 +250,31 @@ export const CheckInTabletView = () => {
               // Safety check: ensure detection descriptor is also 128
               if (detection.descriptor.length === 128) {
                 const bestMatch = faceMatcherRef.current.findBestMatch(detection.descriptor);
-                if (bestMatch.label !== 'unknown' && bestMatch.distance < 0.55) {
+                
+                // Strict threshold (< 0.44) prevents matching another student
+                const isHighConfidence = bestMatch.label !== 'unknown' && bestMatch.distance < 0.38;
+                const isMediumConfidence = bestMatch.label !== 'unknown' && bestMatch.distance < 0.44;
+
+                if (isHighConfidence || isMediumConfidence) {
                   const student = studentsRef.current.find(s => s.id === bestMatch.label);
                   if (student) {
+                    // For medium confidence (0.38 - 0.44), require 2 consecutive detections of the same student
+                    if (!isHighConfidence) {
+                      if (consecutiveMatchesRef.current.studentId === student.id) {
+                        consecutiveMatchesRef.current.count += 1;
+                      } else {
+                        consecutiveMatchesRef.current = { studentId: student.id, count: 1 };
+                        return;
+                      }
+
+                      if (consecutiveMatchesRef.current.count < 2) {
+                        return;
+                      }
+                    }
+
+                    // Reset consecutive match tracker on confirmation
+                    consecutiveMatchesRef.current = { studentId: '', count: 0 };
+
                     const nowMs = Date.now();
                     const lastCheckMs = lastCheckedInWithFacialRef.current[student.id] || 0;
                     if (nowMs - lastCheckMs < 10000) { // 10 seconds cooldown
@@ -285,10 +309,15 @@ export const CheckInTabletView = () => {
                     }
                     return;
                   }
+                } else {
+                  // Reset consecutive matches if not a match
+                  consecutiveMatchesRef.current = { studentId: '', count: 0 };
                 }
               } else {
                 console.warn("Detected face descriptor has invalid length:", detection.descriptor.length);
               }
+            } else {
+              consecutiveMatchesRef.current = { studentId: '', count: 0 };
             }
             setTimeout(() => setIsScanning(false), 200);
           } catch (e) {
@@ -469,29 +498,48 @@ export const CheckInTabletView = () => {
       return;
     }
 
-    if (!targetClasses) {
-      const overlappingClasses = findOverlappingClasses(studentToProcess);
+    if (!targetClasses || targetClasses.length === 0) {
+      const matchResult = getAutoMatchedClasses(studentToProcess, plans);
 
-      if (overlappingClasses.length === 0) {
-        setStatus({ type: 'error', message: "O check-in ainda não abriu para a próxima aula." });
-        toast.error("Fora do horário de check-in.");
-        setTimeout(() => setStatus({ type: null, message: "" }), 5000);
-        isProcessingFacialRef.current = false;
+      if (matchResult.status === 'no_classes_open') {
+        const todayList = (matchResult as any).todayClasses || [];
+        if (todayList.length > 0) {
+          const sorted = [...todayList].sort((a: any, b: any) => {
+            const timeA = typeof a.startTime === 'string' ? a.startTime : '';
+            const timeB = typeof b.startTime === 'string' ? b.startTime : '';
+            return timeA.localeCompare(timeB);
+          });
+          const next = sorted[0];
+          const timeStr = typeof next.startTime === 'string' ? next.startTime : '';
+          const msg = `Check-in fechado. Próxima aula: ${next.title || next.name || 'Aula'}${timeStr ? ` às ${timeStr}` : ''} (abre 30min antes).`;
+          setStatus({ type: 'error', message: msg });
+          toast.error(msg, { duration: 5000 });
+        } else {
+          const msg = "Nenhuma aula cadastrada para hoje na grade de horários.";
+          setStatus({ type: 'error', message: msg });
+          toast.error(msg, { duration: 5000 });
+        }
+        setTimeout(() => setStatus({ type: null, message: "" }), 6000);
+        setTimeout(() => {
+          isProcessingFacialRef.current = false;
+        }, 3000);
         return;
       }
 
-      // Filter to classes where the student is not yet checked in
-      const classesNotCheckedIn = overlappingClasses.filter((cls: any) => !cls.presence?.includes(studentToProcess.id));
+      if (matchResult.status === 'already_checked_in') {
+        setStatus({ type: 'success', message: `Check-in já realizado para ${studentToProcess.name}` });
+        setTimeout(() => setStatus({ type: null, message: "" }), 5000);
+        setTimeout(() => {
+          isProcessingFacialRef.current = false;
+        }, 5000);
+        return;
+      }
 
-      if (classesNotCheckedIn.length === 0) {
-        // Already checked in to ALL overlapping classes!
-        // Directly process them so it triggers a "Check-in já realizado" status.
-        targetClasses = overlappingClasses;
-      } else if (classesNotCheckedIn.length === 1) {
-        // Only one class left to check in, so directly do check-in for it without opening the modal!
-        targetClasses = [classesNotCheckedIn[0]];
-      } else {
-        // Multiple classes left to check in, open the modal for choice
+      if (matchResult.status === 'single_match') {
+        // Automatic direct check-in with 0 taps!
+        targetClasses = matchResult.targetClasses;
+      } else if (matchResult.status === 'multiple_matches') {
+        // Option C: Multiple simultaneous classes for different modalities (e.g. Jiu-Jitsu and Muay Thai at the same time)
         setPendingStudent(studentToProcess);
         setSelectedClassIds([]);
         setIsClassModalOpen(true);
@@ -502,15 +550,20 @@ export const CheckInTabletView = () => {
     let isAlreadyPresent = false;
     try {
       setIsCheckingIn(true);
-      const result = await processCheckIn(studentToProcess, targetClasses, fromGympass);
+      const result = await processCheckIn(studentToProcess, targetClasses!, fromGympass);
 
       if (result.successCount > 0) {
-        setStatus({ type: 'success', message: `${result.successCount} check-ins realizados: ${studentToProcess.name}` });
+        const classNames = targetClasses!.map((c: any) => `${c.title || c.name || 'Aula'}${c.startTime ? ` (${typeof c.startTime === 'string' ? c.startTime : 'Hoje'})` : ''}`).join(', ');
+        setStatus({ 
+          type: 'success', 
+          message: `Check-in confirmado: ${studentToProcess.name} • ${classNames}` 
+        });
+        toast.success(`Check-in realizado: ${classNames}`);
       } else if (result.alreadyPresentCount > 0) {
         isAlreadyPresent = true;
         setStatus({ type: 'success', message: `Check-in já realizado para ${studentToProcess.name}` });
       } else {
-        setStatus({ type: 'error', message: "Nenhuma aula compatível selecionada." });
+        setStatus({ type: 'error', message: "Nenhuma aula compatível encontrada no momento." });
       }
     } catch (error) {
       toast.error("Erro ao realizar check-in.");
@@ -977,12 +1030,15 @@ export const CheckInTabletView = () => {
                 {activeAndUpcomingClasses.map((cls: any) => {
                   const classStatus = getClassStatus(cls);
                   const isCompatible = !cls.categories || cls.categories.length === 0 || cls.categories.includes(pendingStudent?.category);
-                  const isModalityCompatible = (pendingStudent?.modalities || ['Jiu-Jitsu']).includes(cls.modality || 'Jiu-Jitsu');
+                  const studentModalities = pendingStudent?.modalities || [];
+                  const isModalityCompatible = studentModalities.length === 0 || studentModalities.includes(cls.modality || 'Jiu-Jitsu');
                   
                   // Plan Check
                   const studentPlan = plans.find(p => p.id === pendingStudent?.planId);
                   const isModalityAllowedByPlan = !studentPlan || 
-                    (studentPlan.allowedModalities || ['Jiu-Jitsu']).includes(cls.modality || 'Jiu-Jitsu');
+                    !studentPlan.allowedModalities ||
+                    studentPlan.allowedModalities.length === 0 ||
+                    studentPlan.allowedModalities.includes(cls.modality || 'Jiu-Jitsu');
 
                   const isSelected = selectedClassIds.includes(cls.id);
                   const alreadyCheckedIn = cls.presence?.includes(pendingStudent?.id);

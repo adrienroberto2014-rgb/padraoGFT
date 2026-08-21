@@ -1,6 +1,8 @@
 export interface Student {
   id: string;
   name: string;
+  cpf?: string;
+  rg?: string;
   email?: string;
   phone?: string;
   birthDate?: string;

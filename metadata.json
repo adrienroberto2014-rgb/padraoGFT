@@ -3,5 +3,8 @@
   "description": "Sistema completo para gestão de academias de Jiu-Jitsu, com portal do aluno, integração WhatsApp para cobranças, controle de graduação avançado com avaliações técnicas e backup centralizado.",
   "requestFramePermissions": [
     "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
   ]
 }

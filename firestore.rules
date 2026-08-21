@@ -21,6 +21,7 @@ service cloud.firestore {
     // Super Admin list (Bootstrapped)
     function isSuperAdmin() {
       return isSignedIn() && 
+             request.auth.token.get('email_verified', true) == true &&
              request.auth.token.email.lower() in [
                "rodrigues.ueslei@gmail.com",
                "rodrigues.ueslei02@gmail.com",
@@ -190,7 +191,11 @@ service cloud.firestore {
     }
 
     match /licenses/{lid} {
-      allow get, list: if true; 
+      allow get: if isSignedIn() && (
+        isSuperAdmin() || 
+        request.auth.token.get('email', '').lower() == lid.lower()
+      );
+      allow list: if isSignedIn() && isSuperAdmin();
       allow write: if isSuperAdmin();
     }
 
@@ -216,9 +221,9 @@ service cloud.firestore {
       allow list: if isApprovedUser() && (isSuperAdmin() || isTenantStaff() || 
                   resource.data.email == request.auth.token.email || 
                   getUser().get('studentId', '') == resource.id) && (isSuperAdmin() || belongsToUserTenant(existing()));
-      allow create: if isApprovedUser() && isTenantAdmin() && isValidStudent(incoming()) && incoming().tenantId == userTenantId();
+      allow create: if isApprovedUser() && (isTenantAdmin() || isTenantStaff()) && isValidStudent(incoming()) && incoming().tenantId == userTenantId();
       allow update: if isApprovedUser() && isValidStudent(incoming()) && (
-        (isTenantAdmin() && belongsToUserTenant(existing())) || (
+        (isTenantStaff() && belongsToUserTenant(existing())) || (
           isApprovedUser() && belongsToUserTenant(existing()) && existing().get('email', '') == request.auth.token.email &&
           incoming().diff(existing()).affectedKeys().hasOnly(['phone', 'address', 'birthDate', 'updatedAt'])
         )
@@ -284,6 +289,12 @@ service cloud.firestore {
     match /attendanceCategories/{catId} {
       allow read: if isVerified();
       allow create, update, delete: if isTenantStaff();
+    }
+
+    match /audit_logs/{logId} {
+      allow read: if isVerified() && isTenantStaff() && belongsToUserTenant(existing());
+      allow create: if isVerified() && isTenantStaff() && incoming().get('tenantId', '') == userTenantId();
+      allow update, delete: if isSuperAdmin();
     }
 
     // --- Catch-all fallback for other tenant-specific entities ---

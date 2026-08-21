@@ -67,7 +67,9 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
     monthlyExpenses: 0,
     pendingPayments: 0
   });
-  const [birthdays, setBirthdays] = useState<any[]>([]);
+  const [weekBirthdays, setWeekBirthdays] = useState<any[]>([]);
+  const [monthBirthdays, setMonthBirthdays] = useState<any[]>([]);
+  const [birthdayScope, setBirthdayScope] = useState<'week' | 'month'>('week');
   const [lowStockProducts, setLowStockProducts] = useState<any[]>([]);
   const [presenceData, setPresenceData] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<'overview' | 'analysis'>('overview');
@@ -76,19 +78,25 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
   const [isGroupWhatsAppModalOpen, setIsGroupWhatsAppModalOpen] = useState(false);
   const [customGroupMessage, setCustomGroupMessage] = useState('');
 
-  const handleOpenGroupWhatsAppModal = () => {
-    if (!birthdays || birthdays.length === 0) {
-      toast.error('Nenhum aniversariante registrado esta semana.');
+  const handleOpenGroupWhatsAppModal = (scope: 'week' | 'month' = birthdayScope) => {
+    const list = scope === 'week' ? weekBirthdays : monthBirthdays;
+    if (!list || list.length === 0) {
+      toast.error(scope === 'week' ? 'Nenhum aniversariante registrado esta semana.' : 'Nenhum aniversariante registrado neste mês.');
       return;
     }
 
     const academyName = gymInfo?.name || 'Nossa Academia';
     const now = new Date();
+    const currentMonthName = format(now, 'MMMM', { locale: ptBR });
+    const capitalizedMonth = currentMonthName.charAt(0).toUpperCase() + currentMonthName.slice(1);
 
-    let msg = `🎉 *ANIVERSARIANTES DA SEMANA - ${academyName.toUpperCase()}* 🎉\n\n`;
-    msg += `Desejamos um feliz aniversário aos nossos alunos e atletas que comemoram mais um ano de vida esta semana! 🥳🎂\n\n`;
+    let msg = scope === 'week'
+      ? `🎉 *ANIVERSARIANTES DA SEMANA - ${academyName.toUpperCase()}* 🎉\n\n`
+      : `🎉 *ANIVERSARIANTES DE ${capitalizedMonth.toUpperCase()} - ${academyName.toUpperCase()}* 🎉\n\n`;
 
-    birthdays.forEach((student: any) => {
+    msg += `Desejamos um feliz aniversário aos nossos alunos e atletas que comemoram mais um ano de vida ${scope === 'week' ? 'esta semana' : `neste mês de ${capitalizedMonth}`}! 🥳🎂\n\n`;
+
+    list.forEach((student: any) => {
       try {
         const bdayDate = parseISO(student.birthDate);
         const isToday = format(now, 'MM-dd') === format(bdayDate, 'MM-dd');
@@ -176,12 +184,15 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
       pendingPayments: pending
     });
 
-    // Birthdays of the week
+    // Birthdays of the week and month
     const start = startOfWeek(now, { weekStartsOn: 0 });
     const end = endOfWeek(now, { weekStartsOn: 0 });
+    const currentMonthNum = now.getMonth() + 1; // 1 to 12
 
-    const bdays = nonArchivedStudents.filter((s: any) => {
-      if (!s.birthDate) return false;
+    const validStudentsWithBday = nonArchivedStudents.filter((s: any) => !!s.birthDate);
+
+    // 1. Birthdays of the week
+    const weekBdays = validStudentsWithBday.filter((s: any) => {
       try {
         const birthDate = parseISO(s.birthDate);
         const thisYearBday = setYear(birthDate, now.getFullYear());
@@ -195,14 +206,34 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
         return false;
       }
     }).sort((a, b) => {
-      const dayA = parseInt(a.birthDate.split('-')[2]);
-      const monthA = parseInt(a.birthDate.split('-')[1]);
-      const dayB = parseInt(b.birthDate.split('-')[2]);
-      const monthB = parseInt(b.birthDate.split('-')[1]);
+      const partsA = a.birthDate.split('-');
+      const partsB = b.birthDate.split('-');
+      const dayA = parseInt(partsA[2] || '0', 10);
+      const monthA = parseInt(partsA[1] || '0', 10);
+      const dayB = parseInt(partsB[2] || '0', 10);
+      const monthB = parseInt(partsB[1] || '0', 10);
       if (monthA !== monthB) return monthA - monthB;
       return dayA - dayB;
     });
-    setBirthdays(bdays);
+    setWeekBirthdays(weekBdays);
+
+    // 2. Birthdays of the entire month
+    const monthBdays = validStudentsWithBday.filter((s: any) => {
+      try {
+        const parts = s.birthDate.split('-');
+        const month = parseInt(parts[1] || '0', 10);
+        return month === currentMonthNum;
+      } catch (e) {
+        return false;
+      }
+    }).sort((a, b) => {
+      const partsA = a.birthDate.split('-');
+      const partsB = b.birthDate.split('-');
+      const dayA = parseInt(partsA[2] || '0', 10);
+      const dayB = parseInt(partsB[2] || '0', 10);
+      return dayA - dayB;
+    });
+    setMonthBirthdays(monthBdays);
 
     // Low stock
     const lowStock = (products || []).filter((p: any) => p.stock <= (p.minStock || 5));
@@ -430,7 +461,7 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
           <div className="col-span-12 lg:col-span-4 space-y-6">
             {/* Birthdays Section */}
             <div className="premium-card p-6">
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2">
                   <div className="p-1.5 bg-rose-50 dark:bg-rose-500/10 rounded-lg">
                     <Cake className="w-4 h-4 text-rose-500" />
@@ -438,11 +469,11 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                   <h3 className="text-sm font-bold text-zinc-900 dark:text-white uppercase tracking-wider">Aniversariantes</h3>
                 </div>
 
-                {birthdays.length > 0 && (
+                {((birthdayScope === 'week' ? weekBirthdays.length : monthBirthdays.length) > 0) && (
                   <button
-                    onClick={handleOpenGroupWhatsAppModal}
+                    onClick={() => handleOpenGroupWhatsAppModal(birthdayScope)}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-sm transition-all hover:scale-[1.02] active:scale-95"
-                    title="Mandar felicitações para o grupo da academia no WhatsApp"
+                    title={`Mandar felicitações dos aniversariantes da ${birthdayScope === 'week' ? 'semana' : 'mês'} para o grupo no WhatsApp`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
                     <span>Grupo WhatsApp</span>
@@ -450,25 +481,99 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                 )}
               </div>
 
+              {/* Sub-tabs: Semana vs Mês */}
+              <div className="flex items-center gap-1.5 p-1 bg-zinc-100 dark:bg-white/5 rounded-xl mb-4">
+                <button
+                  type="button"
+                  onClick={() => setBirthdayScope('week')}
+                  className={cn(
+                    "flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5",
+                    birthdayScope === 'week'
+                      ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  )}
+                >
+                  <span>Esta Semana</span>
+                  <span className={cn(
+                    "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                    birthdayScope === 'week' ? "bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400" : "bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400"
+                  )}>
+                    {weekBirthdays.length}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setBirthdayScope('month')}
+                  className={cn(
+                    "flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5",
+                    birthdayScope === 'month'
+                      ? "bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-xs"
+                      : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                  )}
+                >
+                  <span className="capitalize">{format(new Date(), 'MMMM', { locale: ptBR })}</span>
+                  <span className={cn(
+                    "px-1.5 py-0.5 rounded-md text-[10px] font-black",
+                    birthdayScope === 'month' ? "bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400" : "bg-zinc-200 dark:bg-white/10 text-zinc-600 dark:text-zinc-400"
+                  )}>
+                    {monthBirthdays.length}
+                  </span>
+                </button>
+              </div>
+
+              {/* Birthdays List */}
               <div className="space-y-3">
-                {birthdays.length > 0 ? (
-                  birthdays.map(student => {
+                {(() => {
+                  const currentList = birthdayScope === 'week' ? weekBirthdays : monthBirthdays;
+                  const now = new Date();
+                  const weekStart = startOfWeek(now, { weekStartsOn: 0 });
+                  const weekEnd = endOfWeek(now, { weekStartsOn: 0 });
+
+                  if (currentList.length === 0) {
+                    return (
+                      <div className="text-center py-6 px-4 bg-zinc-50 dark:bg-zinc-800/40 rounded-2xl border border-dashed border-zinc-200 dark:border-white/10 space-y-1">
+                        <Cake className="w-6 h-6 text-zinc-300 dark:text-zinc-600 mx-auto" />
+                        <p className="text-xs font-medium text-zinc-400">
+                          {birthdayScope === 'week' ? 'Nenhum aniversariante esta semana' : 'Nenhum aniversariante neste mês'}
+                        </p>
+                      </div>
+                    );
+                  }
+
+                  return currentList.map(student => {
                     let bdayDate = new Date();
                     try {
                       bdayDate = parseISO(student.birthDate);
                     } catch (e) {
                       // fallback
                     }
-                    const isToday = format(new Date(), 'MM-dd') === format(bdayDate, 'MM-dd');
-                    
+
+                    const isToday = format(now, 'MM-dd') === format(bdayDate, 'MM-dd');
+                    let isThisWeek = false;
+                    try {
+                      const thisYearBday = setYear(bdayDate, now.getFullYear());
+                      isThisWeek = isWithinInterval(thisYearBday, { start: weekStart, end: weekEnd });
+                    } catch (e) {
+                      isThisWeek = false;
+                    }
+
                     return (
                       <div key={`birthday-${student.id}`} className={cn(
                         "flex items-center gap-3 p-3 rounded-2xl border transition-all",
-                        isToday ? "bg-rose-50/80 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30 shadow-sm" : "bg-white dark:bg-zinc-900 border-zinc-100 dark:border-white/5"
+                        isToday 
+                          ? "bg-rose-50/80 border-rose-200 dark:bg-rose-500/10 dark:border-rose-500/30 shadow-sm" 
+                          : isThisWeek && birthdayScope === 'month'
+                            ? "bg-amber-50/50 border-amber-200/60 dark:bg-amber-500/5 dark:border-amber-500/20"
+                            : "bg-white dark:bg-zinc-900 border-zinc-100 dark:border-white/5"
                       )}>
                         <div className={cn(
                           "w-10 h-10 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0",
-                          isToday ? "bg-rose-500 text-white shadow-md shadow-rose-500/30" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                          isToday 
+                            ? "bg-rose-500 text-white shadow-md shadow-rose-500/30" 
+                            : isThisWeek && birthdayScope === 'month'
+                              ? "bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300"
+                              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
                         )}>
                           {student.photoUrl ? (
                             <img src={student.photoUrl} alt={student.name} className="w-full h-full object-cover rounded-2xl" />
@@ -485,9 +590,13 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                           </div>
                           <p className={cn(
                             "text-[10px] font-bold uppercase tracking-tight",
-                            isToday ? "text-rose-600 dark:text-rose-400" : "text-zinc-400"
+                            isToday 
+                              ? "text-rose-600 dark:text-rose-400" 
+                              : isThisWeek
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-zinc-400"
                           )}>
-                            {isToday ? "Aniversário Hoje! 🎉" : "Esta Semana"}
+                            {isToday ? "Aniversário Hoje! 🎉" : isThisWeek ? "Esta Semana 🔥" : "Neste Mês"}
                           </p>
                         </div>
 
@@ -503,13 +612,8 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                         </a>
                       </div>
                     );
-                  })
-                ) : (
-                  <div className="text-center py-6 px-4 bg-zinc-50 dark:bg-zinc-800/40 rounded-2xl border border-dashed border-zinc-200 dark:border-white/10 space-y-1">
-                    <Cake className="w-6 h-6 text-zinc-300 dark:text-zinc-600 mx-auto" />
-                    <p className="text-xs font-medium text-zinc-400">Nenhum aniversariante esta semana</p>
-                  </div>
-                )}
+                  });
+                })()}
               </div>
             </div>
 

@@ -48,6 +48,7 @@ import { useEvaluations } from '../../application/hooks/useEvaluations';
 import { useGraduations } from '../../application/hooks/useGraduations';
 import { useBelts } from '../../application/hooks/useBelts';
 import { useAttendanceCategories } from '../../application/hooks/useAttendanceCategories';
+import { useAuditLogs } from '../../application/hooks/useAuditLogs';
 import { cn, formatCurrency, getBeltColor, normalizeBeltName } from '../../utils/formatters';
 import { handleFirestoreError, OperationType } from '../../utils/errorHandlers';
 import toast from 'react-hot-toast';
@@ -61,6 +62,15 @@ const maskPhone = (value: string) => {
     .replace(/(\d{2})(\d)/, '($1) $2')
     .replace(/(\d{5})(\d)/, '$1-$2')
     .replace(/(-\d{4})\d+?$/, '$1');
+};
+
+const maskCPF = (value: string) => {
+  return value
+    .replace(/\D/g, '')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2')
+    .slice(0, 14);
 };
 
 const maskCEP = (value: string) => {
@@ -133,6 +143,7 @@ export const StudentsView = () => {
   const { evaluations } = useEvaluations(true, isAdmin || permissions.students);
   const { graduations } = useGraduations(true, isAdmin || permissions.students);
   const { categories: attendanceCategories } = useAttendanceCategories();
+  const { logActivity } = useAuditLogs(isAdmin || permissions.students);
   const [searchTerm, setSearchTerm] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -155,10 +166,13 @@ export const StudentsView = () => {
   const [isCapturing, setIsCapturing] = useState(false);
   const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const [docType, setDocType] = useState<'CPF' | 'RG'>('CPF');
   const videoRef = React.useRef<HTMLVideoElement>(null);
   
   const [formData, setFormData] = useState({
     name: '',
+    cpf: '',
+    rg: '',
     email: '',
     phone: '',
     messagePhone: '',
@@ -249,13 +263,46 @@ export const StudentsView = () => {
     try {
       if (editingStudent) {
         const { nextPaymentDate, ...rest } = formData;
+        const newDueDate = nextPaymentDate ? new Date(nextPaymentDate) : new Date();
         const dataToSave = {
           ...rest,
-          nextPaymentDate: nextPaymentDate ? new Date(nextPaymentDate) : new Date(),
+          nextPaymentDate: newDueDate,
           facePhoto: formData.facePhoto || editingStudent?.facePhoto || null,
           faceDescriptor: formData.faceDescriptor || editingStudent?.faceDescriptor || null
         };
         await updateStudent(editingStudent.id, dataToSave as any);
+
+        // Check if payment-related fields changed
+        const prevDateStr = editingStudent.nextPaymentDate ? format(editingStudent.nextPaymentDate.toDate ? editingStudent.nextPaymentDate.toDate() : new Date(editingStudent.nextPaymentDate), 'dd/MM/yyyy') : 'Sem data';
+        const newDateStr = nextPaymentDate ? format(newDueDate, 'dd/MM/yyyy') : 'Sem data';
+        const dateChanged = prevDateStr !== newDateStr;
+        const statusChanged = editingStudent.status !== formData.status;
+        const feeChanged = Number(editingStudent.monthlyFee || 0) !== Number(formData.monthlyFee || 0);
+
+        if (dateChanged || statusChanged || feeChanged) {
+          const changeNotes = [
+            dateChanged ? `Vencimento: ${prevDateStr} ➔ ${newDateStr}` : '',
+            statusChanged ? `Status: ${editingStudent.status} ➔ ${formData.status}` : '',
+            feeChanged ? `Mensalidade: R$ ${Number(editingStudent.monthlyFee || 0).toFixed(2)} ➔ R$ ${Number(formData.monthlyFee || 0).toFixed(2)}` : ''
+          ].filter(Boolean).join(' | ');
+
+          await logActivity({
+            action: 'UPDATE_PAYMENT_STATUS',
+            category: 'payment',
+            studentId: editingStudent.id,
+            studentName: editingStudent.name,
+            description: `Alterou dados financeiros/status do aluno ${editingStudent.name}: ${changeNotes}`,
+            details: {
+              previousNextPaymentDate: prevDateStr,
+              newNextPaymentDate: newDateStr,
+              previousStatus: editingStudent.status,
+              newStatus: formData.status,
+              previousFee: editingStudent.monthlyFee,
+              newFee: formData.monthlyFee
+            }
+          });
+        }
+
         toast.success("Aluno atualizado!");
       } else {
         await registerStudent(formData);
@@ -664,8 +711,11 @@ export const StudentsView = () => {
             <button 
               onClick={() => { 
                 setEditingStudent(null); 
+                setDocType('CPF');
                 setFormData({
                   name: '',
+                  cpf: '',
+                  rg: '',
                   email: '',
                   phone: '',
                   messagePhone: '',
@@ -980,6 +1030,7 @@ export const StudentsView = () => {
                           type="button"
                           onClick={() => {
                             setEditingStudent(student);
+                            setDocType(student.rg && !student.cpf ? 'RG' : 'CPF');
                             const studentData = { ...student };
                             if (student.nextPaymentDate?.seconds) {
                               studentData.nextPaymentDate = format(new Date(student.nextPaymentDate.seconds * 1000), 'yyyy-MM-dd');
@@ -988,6 +1039,8 @@ export const StudentsView = () => {
                             }
                             setFormData({
                               name: studentData.name || '',
+                              cpf: studentData.cpf || '',
+                              rg: studentData.rg || '',
                               email: studentData.email || '',
                               phone: studentData.phone || '',
                               messagePhone: studentData.messagePhone || '',
@@ -1055,13 +1108,18 @@ export const StudentsView = () => {
                     <button 
                       onClick={() => { 
                         setEditingStudent(student); 
+                        setDocType(student.rg && !student.cpf ? 'RG' : 'CPF');
                         const studentData = { ...student };
                         if (student.nextPaymentDate?.seconds) {
                           studentData.nextPaymentDate = format(new Date(student.nextPaymentDate.seconds * 1000), 'yyyy-MM-dd');
                         } else if (student.nextPaymentDate instanceof Date) {
                           studentData.nextPaymentDate = format(student.nextPaymentDate, 'yyyy-MM-dd');
                         }
-                        setFormData(studentData); 
+                        setFormData({
+                          ...studentData,
+                          cpf: studentData.cpf || '',
+                          rg: studentData.rg || '',
+                        }); 
                         setIsModalOpen(true); 
                       }}
                       className="p-2 bg-gray-50 text-gray-400 hover:text-black rounded-xl transition-colors"
@@ -1243,8 +1301,24 @@ export const StudentsView = () => {
                       </div>
 
                       <div>
-                        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Dados de Contato</h4>
+                        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Dados de Contato e Documentos</h4>
                         <div className="space-y-3">
+                          {selectedStudent.cpf && (
+                            <div className="flex items-center gap-3 text-sm text-gray-600">
+                              <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center font-black text-[10px] text-gray-700 dark:text-gray-300">
+                                CPF
+                              </div>
+                              <span>CPF: <strong className="text-gray-900 dark:text-white font-semibold">{selectedStudent.cpf}</strong></span>
+                            </div>
+                          )}
+                          {selectedStudent.rg && (
+                            <div className="flex items-center gap-3 text-sm text-gray-600">
+                              <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center font-black text-[10px] text-gray-700 dark:text-gray-300">
+                                RG
+                              </div>
+                              <span>RG: <strong className="text-gray-900 dark:text-white font-semibold">{selectedStudent.rg}</strong></span>
+                            </div>
+                          )}
                           <div className="flex items-center gap-3 text-sm text-gray-600">
                             <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center">
                               <Mail className="w-4 h-4" />
@@ -1323,7 +1397,23 @@ export const StudentsView = () => {
 
                       <div className="flex gap-2">
                         <button 
-                          onClick={() => { setSelectedStudent(null); setEditingStudent(selectedStudent); setFormData(selectedStudent); setIsModalOpen(true); }}
+                          onClick={() => { 
+                            setSelectedStudent(null); 
+                            setEditingStudent(selectedStudent); 
+                            setDocType(selectedStudent.rg && !selectedStudent.cpf ? 'RG' : 'CPF');
+                            const sData = { ...selectedStudent };
+                            if (sData.nextPaymentDate?.seconds) {
+                              sData.nextPaymentDate = format(new Date(sData.nextPaymentDate.seconds * 1000), 'yyyy-MM-dd');
+                            } else if (sData.nextPaymentDate instanceof Date) {
+                              sData.nextPaymentDate = format(sData.nextPaymentDate, 'yyyy-MM-dd');
+                            }
+                            setFormData({
+                              ...sData,
+                              cpf: sData.cpf || '',
+                              rg: sData.rg || '',
+                            }); 
+                            setIsModalOpen(true); 
+                          }}
                           className="flex-1 py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-sm flex items-center justify-center gap-2"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -1674,16 +1764,76 @@ export const StudentsView = () => {
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Nome Completo</label>
                       <input 
                         type="text" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        required
+                        placeholder="Ex: João da Silva"
+                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between ml-2">
+                        <label className="text-xs font-black uppercase tracking-widest text-gray-400">
+                          Documento ({docType})
+                        </label>
+                        <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 rounded-lg text-[10px] font-black uppercase">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDocType('CPF');
+                              if (formData.rg && !formData.cpf) {
+                                setFormData(prev => ({ ...prev, cpf: maskCPF(prev.rg), rg: '' }));
+                              }
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-md transition-all cursor-pointer",
+                              docType === 'CPF'
+                                ? "bg-black text-white shadow-sm dark:bg-white dark:text-black font-black"
+                                : "text-gray-500 hover:text-black dark:hover:text-white"
+                            )}
+                          >
+                            CPF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDocType('RG');
+                              if (formData.cpf && !formData.rg) {
+                                setFormData(prev => ({ ...prev, rg: prev.cpf.replace(/\D/g, ''), cpf: '' }));
+                              }
+                            }}
+                            className={cn(
+                              "px-2.5 py-1 rounded-md transition-all cursor-pointer",
+                              docType === 'RG'
+                                ? "bg-black text-white shadow-sm dark:bg-white dark:text-black font-black"
+                                : "text-gray-500 hover:text-black dark:hover:text-white"
+                            )}
+                          >
+                            RG
+                          </button>
+                        </div>
+                      </div>
+                      <input 
+                        type="text" 
+                        placeholder={docType === 'CPF' ? "000.000.000-00" : "Digite o RG"}
+                        maxLength={docType === 'CPF' ? 14 : 20}
+                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        value={docType === 'CPF' ? formData.cpf : formData.rg}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (docType === 'CPF') {
+                            setFormData({ ...formData, cpf: maskCPF(val), rg: '' });
+                          } else {
+                            setFormData({ ...formData, rg: val, cpf: '' });
+                          }
+                        }}
                       />
                     </div>
                     <div className="space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Email (Opcional)</label>
                       <input 
                         type="email" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       />
@@ -1693,7 +1843,7 @@ export const StudentsView = () => {
                        <input 
                         type="text" 
                         placeholder="Ex: 000123456"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
                         value={formData.gympassId}
                         onChange={(e) => setFormData({ ...formData, gympassId: e.target.value })}
                       />

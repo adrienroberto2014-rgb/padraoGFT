@@ -75,8 +75,8 @@ export const getFaceDescriptor = async (element: HTMLVideoElement | HTMLImageEle
   
   const detection = await faceapi
     .detectSingleFace(element as any, new faceapi.TinyFaceDetectorOptions({
-      inputSize: 224, // Increased for better accuracy
-      scoreThreshold: 0.3 // Lowered to detect faces more easily
+      inputSize: 320, // Crisp resolution for high accuracy facial landmarks
+      scoreThreshold: 0.5 // Require clear face detection without background noise
     }))
     .withFaceLandmarks()
     .withFaceDescriptor();
@@ -90,7 +90,7 @@ export const compareFaces = (descriptor1: Float32Array, descriptor2: Float32Arra
     return false;
   }
   const distance = faceapi.euclideanDistance(descriptor1, descriptor2);
-  return distance < 0.6; // Threshold for matching
+  return distance < 0.44; // Strict high-precision threshold to avoid false positives
 };
 
 export const createFaceMatcher = (labeledDescriptors: faceapi.LabeledFaceDescriptors[]) => {
@@ -98,7 +98,7 @@ export const createFaceMatcher = (labeledDescriptors: faceapi.LabeledFaceDescrip
   const validDescriptors = labeledDescriptors.filter(ld => 
     ld.descriptors.every(d => d.length === 128)
   );
-  return new faceapi.FaceMatcher(validDescriptors, 0.55); // Slightly more strict for matching, but detector is more sensitive
+  return new faceapi.FaceMatcher(validDescriptors, 0.44); // Strict threshold (0.44) eliminates cross-student misidentifications
 };
 
 // --- Production Backend Integration ---

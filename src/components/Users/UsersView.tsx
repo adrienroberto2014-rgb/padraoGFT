@@ -1,9 +1,34 @@
 import React, { useState } from 'react';
-import { Shield, Mail, User as UserIcon, CheckCircle2, XCircle, Edit2, Trash2, Search, Settings as SettingsIcon, Plus, X, Lock, Check } from 'lucide-react';
+import { 
+  Shield, 
+  Mail, 
+  User as UserIcon, 
+  CheckCircle2, 
+  XCircle, 
+  Edit2, 
+  Trash2, 
+  Search, 
+  Settings as SettingsIcon, 
+  Plus, 
+  X, 
+  Lock, 
+  Check,
+  Activity,
+  Clock,
+  ShieldCheck,
+  History,
+  ArrowRight,
+  DollarSign,
+  Filter,
+  RefreshCw
+} from 'lucide-react';
+import { format } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import { useAuth } from '../../contexts/AuthContext';
 import { useUsers } from '../../application/hooks/useUsers';
 import { useRoles } from '../../application/hooks/useRoles';
 import { useStudents } from '../../application/hooks/useStudents';
+import { useAuditLogs } from '../../application/hooks/useAuditLogs';
 import { cn } from '../../utils/formatters';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'motion/react';
@@ -32,12 +57,30 @@ const DEFAULT_ROLES = [
 ];
 
 export const UsersView = () => {
-  const [activeSubTab, setActiveSubTab] = useState<'users' | 'roles' | 'pre-register'>('users');
+  const [activeSubTab, setActiveSubTab] = useState<'users' | 'roles' | 'pre-register' | 'logs'>('users');
   const [searchTerm, setSearchTerm] = useState("");
+  const [logSearch, setLogSearch] = useState("");
+  const [logActionFilter, setLogActionFilter] = useState<string>('all');
   const { isAdmin } = useAuth();
   const { users, updateUser, deleteUser, addUser, updatePassword } = useUsers(true);
   const { roles, addRole, updateRole, deleteRole } = useRoles(isAdmin);
   const { students } = useStudents(true, true);
+  const { logs, loading: logsLoading } = useAuditLogs(true);
+
+  const filteredLogs = React.useMemo(() => {
+    return logs.filter(log => {
+      const q = logSearch.toLowerCase().trim();
+      const matchesSearch = 
+        !q ||
+        (log.adminName && log.adminName.toLowerCase().includes(q)) ||
+        (log.adminEmail && log.adminEmail.toLowerCase().includes(q)) ||
+        (log.studentName && log.studentName.toLowerCase().includes(q)) ||
+        (log.description && log.description.toLowerCase().includes(q));
+      
+      const matchesAction = logActionFilter === 'all' || log.action === logActionFilter;
+      return matchesSearch && matchesAction;
+    });
+  }, [logs, logSearch, logActionFilter]);
 
   const displayRoles = React.useMemo(() => {
     return [
@@ -251,6 +294,16 @@ export const UsersView = () => {
             )}
           >
             Pré-cadastro
+          </button>
+          <button 
+            onClick={() => setActiveSubTab('logs')}
+            className={cn(
+              "px-6 py-2 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2",
+              activeSubTab === 'logs' ? "bg-white text-black shadow-sm" : "text-gray-400 hover:text-gray-600"
+            )}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            Logs de Auditoria
           </button>
         </div>
       </header>
@@ -557,6 +610,209 @@ export const UsersView = () => {
               Finalizar Pré-cadastro
             </button>
           </form>
+        </div>
+      )}
+
+      {activeSubTab === 'logs' && (
+        <div className="space-y-6">
+          {/* Header Stats */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[28px] flex items-center gap-4">
+              <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center shrink-0">
+                <Activity className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Total de Registros</p>
+                <p className="text-2xl font-black text-black">{logs.length}</p>
+              </div>
+            </div>
+
+            <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[28px] flex items-center gap-4">
+              <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center shrink-0">
+                <DollarSign className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Alterações Financeiras</p>
+                <p className="text-2xl font-black text-black">
+                  {logs.filter(l => l.category === 'payment' || l.action?.includes('PAYMENT')).length}
+                </p>
+              </div>
+            </div>
+
+            <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[28px] flex items-center gap-4">
+              <div className="w-12 h-12 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center shrink-0">
+                <Clock className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">Última Operação</p>
+                <p className="text-xs font-bold text-black truncate max-w-[160px]">
+                  {logs[0]?.createdAt 
+                    ? format(logs[0].createdAt.toDate ? logs[0].createdAt.toDate() : new Date(logs[0].createdAt), 'dd/MM/yyyy HH:mm', { locale: ptBR })
+                    : 'Nenhum registro'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Search & Filters */}
+          <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[32px] space-y-6">
+            <div className="flex flex-col md:flex-row gap-4 justify-between items-stretch md:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute w-5 h-5 text-gray-400 left-4 top-1/2 -translate-y-1/2" />
+                <input 
+                  type="text" 
+                  placeholder="Buscar por admin, aluno ou alteração realizada..." 
+                  className="w-full pl-12 pr-4 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all text-sm font-medium"
+                  value={logSearch}
+                  onChange={(e) => setLogSearch(e.target.value)}
+                />
+              </div>
+
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 md:pb-0">
+                <button
+                  onClick={() => setLogActionFilter('all')}
+                  className={cn(
+                    "px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+                    logActionFilter === 'all' 
+                      ? "bg-black text-white shadow-sm" 
+                      : "bg-gray-50 text-gray-500 hover:bg-gray-100"
+                  )}
+                >
+                  Todas as Ações
+                </button>
+                <button
+                  onClick={() => setLogActionFilter('UPDATE_PAYMENT_STATUS')}
+                  className={cn(
+                    "px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+                    logActionFilter === 'UPDATE_PAYMENT_STATUS' 
+                      ? "bg-amber-500 text-white shadow-sm" 
+                      : "bg-gray-50 text-gray-500 hover:bg-gray-100"
+                  )}
+                >
+                  Status / Vencimento
+                </button>
+                <button
+                  onClick={() => setLogActionFilter('RECEIVE_PAYMENT')}
+                  className={cn(
+                    "px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+                    logActionFilter === 'RECEIVE_PAYMENT' 
+                      ? "bg-emerald-600 text-white shadow-sm" 
+                      : "bg-gray-50 text-gray-500 hover:bg-gray-100"
+                  )}
+                >
+                  Recebimento
+                </button>
+                <button
+                  onClick={() => setLogActionFilter('RECEIVE_INSTALLMENT')}
+                  className={cn(
+                    "px-4 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer",
+                    logActionFilter === 'RECEIVE_INSTALLMENT' 
+                      ? "bg-blue-600 text-white shadow-sm" 
+                      : "bg-gray-50 text-gray-500 hover:bg-gray-100"
+                  )}
+                >
+                  Parcelas
+                </button>
+              </div>
+            </div>
+
+            {/* Logs List */}
+            {logsLoading ? (
+              <div className="p-12 text-center text-gray-400 flex flex-col items-center justify-center gap-3">
+                <RefreshCw className="w-6 h-6 animate-spin text-gray-400" />
+                <p className="text-sm font-medium">Carregando logs de auditoria...</p>
+              </div>
+            ) : filteredLogs.length === 0 ? (
+              <div className="p-12 text-center border-2 border-dashed border-gray-100 rounded-3xl flex flex-col items-center justify-center gap-3">
+                <div className="w-12 h-12 bg-gray-50 text-gray-400 rounded-2xl flex items-center justify-center">
+                  <ShieldCheck className="w-6 h-6" />
+                </div>
+                <p className="text-base font-bold text-gray-700">Nenhum registro de log encontrado</p>
+                <p className="text-xs text-gray-400 max-w-sm">
+                  {logSearch ? 'Nenhum resultado corresponde aos filtros aplicados.' : 'As alterações de status de pagamento, vencimento e recebimentos feitas por administradores serão registradas aqui.'}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100 overflow-hidden">
+                {filteredLogs.map((log) => {
+                  const logDate = log.createdAt?.toDate ? log.createdAt.toDate() : (log.createdAt ? new Date(log.createdAt) : new Date());
+                  const isStatusChange = log.action === 'UPDATE_PAYMENT_STATUS';
+                  const isReceive = log.action === 'RECEIVE_PAYMENT';
+                  const isInstallment = log.action === 'RECEIVE_INSTALLMENT';
+                  const isDelete = log.action === 'DELETE_PAYMENT';
+
+                  return (
+                    <div key={log.id || `${log.adminName}_${log.createdAt}`} className="py-4 hover:bg-gray-50/70 p-4 rounded-2xl transition-colors">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        {/* Admin and Date */}
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-gray-900 text-white font-black text-xs flex items-center justify-center shrink-0 uppercase shadow-sm">
+                            {log.adminName ? log.adminName.slice(0, 2) : 'AD'}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-black text-black">{log.adminName}</span>
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                                Admin
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-xs text-gray-400 font-medium mt-0.5">
+                              <Clock className="w-3.5 h-3.5" />
+                              <span>{format(logDate, "dd/MM/yyyy 'às' HH:mm:ss", { locale: ptBR })}</span>
+                              {log.adminEmail && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-gray-400 truncate max-w-[180px]">{log.adminEmail}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Action Badge & Student Name */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {log.studentName && (
+                            <span className="text-xs font-bold px-3 py-1 bg-blue-50 text-blue-700 rounded-lg flex items-center gap-1.5 border border-blue-100/50">
+                              <UserIcon className="w-3.5 h-3.5" />
+                              Aluno: {log.studentName}
+                            </span>
+                          )}
+
+                          {isStatusChange && (
+                            <span className="text-xs font-bold px-3 py-1 bg-amber-50 text-amber-700 rounded-lg border border-amber-100">
+                              Alteração de Status/Vencimento
+                            </span>
+                          )}
+                          {isReceive && (
+                            <span className="text-xs font-bold px-3 py-1 bg-emerald-50 text-emerald-700 rounded-lg border border-emerald-100">
+                              Recebimento de Mensalidade
+                            </span>
+                          )}
+                          {isInstallment && (
+                            <span className="text-xs font-bold px-3 py-1 bg-sky-50 text-sky-700 rounded-lg border border-sky-100">
+                              Recebimento de Parcela
+                            </span>
+                          )}
+                          {isDelete && (
+                            <span className="text-xs font-bold px-3 py-1 bg-rose-50 text-rose-700 rounded-lg border border-rose-100">
+                              Exclusão de Pagamento
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Description & Detail */}
+                      <div className="mt-3 pl-13 pr-2">
+                        <div className="p-3 bg-gray-50 rounded-xl border border-gray-100 text-xs font-medium text-gray-800 leading-relaxed">
+                          {log.description}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
