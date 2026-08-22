@@ -830,8 +830,8 @@ export const ListaChamadaView: React.FC = () => {
 
               {/* Table Body */}
               <tbody className="divide-y divide-gray-100 dark:divide-white/5 text-xs">
-                {(Object.entries(groupedStudents) as [string, Student[]][]).map(([catName, catStudents]) => (
-                  <React.Fragment key={catName}>
+                {(Object.entries(groupedStudents) as [string, Student[]][]).map(([catName, catStudents], catIdx) => (
+                  <React.Fragment key={`cat-group-${catName}-${catIdx}`}>
                     {/* Category Divider Header Row */}
                     <tr className="bg-gray-100/80 dark:bg-white/10 font-black text-gray-900 dark:text-white">
                       <td colSpan={daysInMonth + 14} className="p-2.5 px-3 sticky left-0 z-10 bg-gray-100 dark:bg-gray-800 border-y border-gray-200 dark:border-white/10">
@@ -855,7 +855,7 @@ export const ListaChamadaView: React.FC = () => {
 
                       return (
                         <tr 
-                          key={student.id} 
+                          key={`student-row-${catName}-${student.id || sIdx}-${sIdx}`} 
                           className="hover:bg-gray-50/80 dark:hover:bg-white/5 transition-colors group"
                         >
                           {/* Student Name Sticky Cell */}

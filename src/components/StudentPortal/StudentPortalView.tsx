@@ -181,17 +181,17 @@ export const StudentPortalView = () => {
   // 1. No student found at all for this email
   if (linkedStudents.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 bg-white rounded-[40px] border border-gray-100 shadow-sm">
-        <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6">
-          <User className="w-10 h-10 text-gray-300" />
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center p-6 bg-white dark:bg-zinc-900 rounded-[40px] border border-gray-100 dark:border-zinc-800 shadow-sm">
+        <div className="w-20 h-20 bg-gray-50 dark:bg-zinc-800 rounded-full flex items-center justify-center mb-6">
+          <User className="w-10 h-10 text-gray-300 dark:text-zinc-600" />
         </div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-2 font-serif italic">Perfil não vinculado</h2>
-        <p className="text-gray-500 max-w-xs text-sm mb-8">
-          O e-mail <span className="font-bold text-black">{user?.email}</span> ainda não foi encontrado em nossa base de alunos. Procure a recepção para atualizar seu cadastro.
+        <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2 font-serif italic">Perfil não vinculado</h2>
+        <p className="text-gray-500 dark:text-zinc-400 max-w-xs text-sm mb-8">
+          O e-mail <span className="font-bold text-black dark:text-white">{user?.email}</span> ainda não foi encontrado em nossa base de alunos. Procure a recepção para atualizar seu cadastro.
         </p>
         <button 
           onClick={logout} 
-          className="px-8 py-3 bg-rose-50 text-rose-600 font-bold rounded-2xl flex items-center gap-2 hover:bg-rose-100 transition-all border border-rose-100 shadow-sm uppercase text-xs tracking-widest"
+          className="px-8 py-3 bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold rounded-2xl flex items-center gap-2 hover:bg-rose-100 dark:hover:bg-rose-500/20 transition-all border border-rose-100 dark:border-rose-500/20 shadow-sm uppercase text-xs tracking-widest"
         >
           <LogOut className="w-5 h-5" />
           Desconectar Conta
@@ -205,8 +205,8 @@ export const StudentPortalView = () => {
     return (
       <div className="space-y-8 animate-in fade-in zoom-in duration-500 max-w-2xl mx-auto">
         <div className="text-center space-y-2">
-          <h2 className="text-4xl font-serif font-bold text-black italic tracking-tighter">Escolha um Perfil</h2>
-          <p className="text-gray-500 font-medium">Encontramos {linkedStudents.length} alunos vinculados ao seu e-mail.</p>
+          <h2 className="text-4xl font-serif font-bold text-black dark:text-white italic tracking-tighter">Escolha um Perfil</h2>
+          <p className="text-gray-500 dark:text-zinc-400 font-medium">Encontramos {linkedStudents.length} alunos vinculados ao seu e-mail.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -214,21 +214,21 @@ export const StudentPortalView = () => {
             <button
               key={`student-select-${s.id}`}
               onClick={() => setSelectedStudentId(s.id)}
-              className="p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm hover:shadow-xl hover:border-black transition-all group text-left relative overflow-hidden active:scale-95"
+              className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 rounded-[32px] shadow-sm hover:shadow-xl hover:border-black dark:hover:border-zinc-500 transition-all group text-left relative overflow-hidden active:scale-95"
             >
               <div className="absolute top-0 right-0 p-4 opacity-5 group-hover:opacity-10 transition-opacity">
-                <User className="w-16 h-16" />
+                <User className="w-16 h-16 dark:text-white" />
               </div>
               <div className="flex items-center gap-4 mb-4">
-                <div className="w-12 h-12 bg-gray-50 rounded-xl flex items-center justify-center group-hover:bg-black group-hover:text-white transition-colors capitalize font-black italic">
+                <div className="w-12 h-12 bg-gray-50 dark:bg-zinc-800 rounded-xl flex items-center justify-center group-hover:bg-black group-hover:text-white dark:group-hover:bg-white dark:group-hover:text-black transition-colors capitalize font-black italic dark:text-zinc-200">
                   {s.name.charAt(0)}
                 </div>
                 <div>
-                  <h4 className="font-bold text-lg text-gray-900 leading-none mb-1">{s.name}</h4>
-                  <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{s.belt}</p>
+                  <h4 className="font-bold text-lg text-gray-900 dark:text-white leading-none mb-1">{s.name}</h4>
+                  <p className="text-[10px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-widest">{s.belt}</p>
                 </div>
               </div>
-              <div className="flex items-center text-xs font-bold text-black italic uppercase tracking-widest">
+              <div className="flex items-center text-xs font-bold text-black dark:text-white italic uppercase tracking-widest">
                 Acessar Perfil <ChevronRight className="w-4 h-4 ml-1 group-hover:translate-x-1 transition-transform" />
               </div>
             </button>
@@ -253,7 +253,7 @@ export const StudentPortalView = () => {
     <div className="space-y-8 animate-in fade-in duration-500 pb-20">
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-4 lg:gap-6">
-          <div className="hidden sm:flex w-12 h-12 bg-black rounded-2xl items-center justify-center shadow-xl shadow-black/20 overflow-hidden">
+          <div className="hidden sm:flex w-12 h-12 bg-black dark:bg-zinc-800 rounded-2xl items-center justify-center shadow-xl shadow-black/20 overflow-hidden border border-transparent dark:border-zinc-700">
             {user?.photoURL ? (
               <img src={user.photoURL} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
             ) : (
@@ -262,18 +262,18 @@ export const StudentPortalView = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl lg:text-3xl font-serif font-bold text-black italic tracking-tighter leading-tight">Olá, {studentData.name.split(' ')[0]}!</h1>
+              <h1 className="text-2xl lg:text-3xl font-serif font-bold text-black dark:text-white italic tracking-tighter leading-tight">Olá, {studentData.name.split(' ')[0]}!</h1>
               {linkedStudents.length > 1 && (
                 <button 
                   onClick={() => setSelectedStudentId(null)}
-                  className="px-2 py-0.5 bg-gray-100 text-[8px] font-black uppercase tracking-tighter rounded-md hover:bg-black hover:text-white transition-colors"
+                  className="px-2 py-0.5 bg-gray-100 dark:bg-zinc-800 text-gray-700 dark:text-zinc-300 text-[8px] font-black uppercase tracking-tighter rounded-md hover:bg-black hover:text-white dark:hover:bg-white dark:hover:text-black transition-colors"
                 >
                   Trocar Filho
                 </button>
               )}
             </div>
             <div className="flex gap-4 mt-1">
-              <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest flex items-center gap-1">
+              <span className="text-[10px] font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-widest flex items-center gap-1">
                 <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse" />
                 Aluno Ativo
               </span>
@@ -287,7 +287,7 @@ export const StudentPortalView = () => {
             </div>
           </div>
         </div>
-        <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-xl shadow-black/5 overflow-hidden p-1.5 border border-gray-50 shrink-0">
+        <div className="w-10 h-10 bg-white dark:bg-zinc-900 rounded-xl flex items-center justify-center shadow-xl shadow-black/5 overflow-hidden p-1.5 border border-gray-50 dark:border-zinc-800 shrink-0">
           <Logo size="sm" settings={settings} />
         </div>
       </header>
@@ -317,7 +317,7 @@ export const StudentPortalView = () => {
       )}
 
       {/* Belt Status Card */}
-      <div className="p-8 bg-black rounded-[40px] text-white relative overflow-hidden shadow-2xl shadow-black/20">
+      <div className="p-8 bg-black dark:bg-zinc-900 rounded-[40px] text-white relative overflow-hidden shadow-2xl shadow-black/20 border border-transparent dark:border-zinc-800">
         <div className="absolute top-0 right-0 p-8 opacity-10">
           <Award className="w-32 h-32" />
         </div>
@@ -352,7 +352,7 @@ export const StudentPortalView = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Graduation Timeline Section */}
-        <div className="lg:col-span-2 p-8 bg-black rounded-[40px] text-white relative overflow-hidden shadow-2xl shadow-black/20">
+        <div className="lg:col-span-2 p-8 bg-black dark:bg-zinc-900 rounded-[40px] text-white relative overflow-hidden shadow-2xl shadow-black/20 border border-transparent dark:border-zinc-800">
           <div className="absolute top-0 right-0 p-8 opacity-5">
             <Award className="w-48 h-48" />
           </div>
@@ -369,7 +369,7 @@ export const StudentPortalView = () => {
 
             <div className="relative space-y-8 before:absolute before:inset-y-0 before:left-4 before:w-0.5 before:bg-white/10">
               {myGraduations.length > 0 ? myGraduations.map((grad, idx) => (
-                <div key={`graduation-${grad.id}`} className="relative pl-12 group">
+                <div key={`graduation-${grad.id || idx}-${idx}`} className="relative pl-12 group">
                   <div className={cn(
                     "absolute left-2.5 top-2 w-3 h-3 rounded-full border-2 border-black z-10 transition-transform group-hover:scale-125",
                     idx === 0 ? "bg-emerald-400 shadow-[0_0_15px_rgba(52,211,153,0.5)]" : "bg-white/30"
@@ -379,8 +379,8 @@ export const StudentPortalView = () => {
                       <div className="flex items-center gap-3">
                         <span className="text-lg font-black uppercase italic tracking-tighter">{normalizeBeltName(grad.belt)}</span>
                         <div className="flex gap-0.5">
-                          {[...Array(grad.stripes)].map((_, i) => (
-                            <div key={i} className="w-1.5 h-3 bg-white/40 rounded-sm" />
+                          {[...Array(grad.stripes || 0)].map((_, i) => (
+                            <div key={`stripe-${grad.id || idx}-${i}`} className="w-1.5 h-3 bg-white/40 rounded-sm" />
                           ))}
                         </div>
                       </div>
@@ -406,81 +406,81 @@ export const StudentPortalView = () => {
         </div>
 
         {/* Technical Evaluations Section */}
-        <div className="lg:col-span-2 p-8 bg-white border border-gray-100 shadow-sm rounded-[40px] space-y-6">
+        <div className="lg:col-span-2 p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 shadow-sm rounded-[40px] space-y-6">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-purple-100 rounded-xl">
-              <TrendingUp className="w-5 h-5 text-purple-600" />
+            <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-xl">
+              <TrendingUp className="w-5 h-5 text-purple-600 dark:text-purple-400" />
             </div>
-            <h3 className="text-xl font-bold text-gray-900">Observações dos Professores</h3>
+            <h3 className="text-xl font-bold text-gray-900 dark:text-white">Observações dos Professores</h3>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {myEvaluations.length > 0 ? myEvaluations.map(eval_ => (
-              <div key={`evaluation-${eval_.id}`} className="p-6 bg-gray-50 rounded-3xl border border-gray-100 space-y-3">
+            {myEvaluations.length > 0 ? myEvaluations.map((eval_, idx) => (
+              <div key={`evaluation-${eval_.id || idx}-${idx}`} className="p-6 bg-gray-50 dark:bg-zinc-800/50 rounded-3xl border border-gray-100 dark:border-zinc-800 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className={cn(
                     "px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest",
-                    eval_.type === 'Technical' ? "bg-blue-100 text-blue-600" : 
-                    eval_.type === 'Behavioral' ? "bg-purple-100 text-purple-600" : "bg-gray-200 text-gray-600"
+                    eval_.type === 'Technical' ? "bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400" : 
+                    eval_.type === 'Behavioral' ? "bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400" : "bg-gray-200 dark:bg-zinc-700 text-gray-600 dark:text-zinc-300"
                   )}>
                     {eval_.type}
                   </span>
-                  <span className="text-[10px] text-gray-400 font-bold">
+                  <span className="text-[10px] text-gray-400 dark:text-zinc-500 font-bold">
                     {format(eval_.date?.toDate ? eval_.date.toDate() : new Date(eval_.date || Date.now()), 'dd/MM/yyyy')}
                   </span>
                 </div>
-                <p className="text-sm text-gray-700 leading-relaxed italic">"{eval_.note}"</p>
-                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">— Prof. {eval_.professorName}</p>
+                <p className="text-sm text-gray-700 dark:text-zinc-300 leading-relaxed italic">"{eval_.note}"</p>
+                <p className="text-[10px] text-gray-400 dark:text-zinc-500 font-bold uppercase tracking-wider">— Prof. {eval_.professorName}</p>
               </div>
             )) : (
-              <div className="col-span-full text-center py-12 bg-gray-50 rounded-[32px] border border-dashed border-gray-200">
-                <p className="text-sm text-gray-400 italic">Nenhuma observação técnica registrada ainda.</p>
+              <div className="col-span-full text-center py-12 bg-gray-50 dark:bg-zinc-800/50 rounded-[32px] border border-dashed border-gray-200 dark:border-zinc-700">
+                <p className="text-sm text-gray-400 dark:text-zinc-500 italic">Nenhuma observação técnica registrada ainda.</p>
               </div>
             )}
           </div>
         </div>
 
         {/* Payments Section */}
-        <div className="p-8 bg-white border border-gray-100 shadow-sm rounded-[40px] space-y-6">
+        <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 shadow-sm rounded-[40px] space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-emerald-100 rounded-xl">
-                <CreditCard className="w-5 h-5 text-emerald-600" />
+              <div className="p-2 bg-emerald-100 dark:bg-emerald-900/30 rounded-xl">
+                <CreditCard className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900">Mensalidades</h3>
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Mensalidades</h3>
             </div>
           </div>
 
-          <div className="p-6 bg-gray-50 rounded-3xl border border-gray-100">
+          <div className="p-6 bg-gray-50 dark:bg-zinc-800/50 rounded-3xl border border-gray-100 dark:border-zinc-800">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-xs font-bold text-gray-400 uppercase tracking-wider">Próximo Vencimento</p>
+              <p className="text-xs font-bold text-gray-400 dark:text-zinc-400 uppercase tracking-wider">Próximo Vencimento</p>
               <span className={cn(
                 "px-2 py-1 rounded-lg text-[10px] font-bold uppercase",
-                (studentData.nextPaymentDate?.toDate ? studentData.nextPaymentDate.toDate().getTime() : new Date(studentData.nextPaymentDate || 0).getTime()) < Date.now() ? "bg-rose-100 text-rose-600" : "bg-emerald-100 text-emerald-600"
+                (studentData.nextPaymentDate?.toDate ? studentData.nextPaymentDate.toDate().getTime() : new Date(studentData.nextPaymentDate || 0).getTime()) < Date.now() ? "bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400" : "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400"
               )}>
                 {(studentData.nextPaymentDate?.toDate ? studentData.nextPaymentDate.toDate().getTime() : new Date(studentData.nextPaymentDate || 0).getTime()) < Date.now() ? "Atrasado" : "Em dia"}
               </span>
             </div>
-            <p className="text-2xl font-black text-gray-900 italic">
+            <p className="text-2xl font-black text-gray-900 dark:text-white italic">
               {studentData.nextPaymentDate ? format(studentData.nextPaymentDate.toDate ? studentData.nextPaymentDate.toDate() : new Date(studentData.nextPaymentDate), "dd 'de' MMMM", { locale: ptBR }) : 'N/A'}
             </p>
             <button 
               onClick={handlePayment}
-              className="w-full mt-6 py-4 bg-black text-white font-bold rounded-2xl hover:bg-gray-800 transition-all shadow-lg active:scale-95"
+              className="w-full mt-6 py-4 bg-black dark:bg-white text-white dark:text-black font-bold rounded-2xl hover:bg-gray-800 dark:hover:bg-zinc-200 transition-all shadow-lg active:scale-95"
             >
               Pagar Mensalidade (PIX)
             </button>
           </div>
 
           <div className="space-y-3">
-            <p className="text-xs font-bold text-gray-400 uppercase tracking-widest px-2">Histórico Recente</p>
-            {myPayments.slice(0, 3).map(p => (
-              <div key={`payment-${p.id}`} className="flex items-center justify-between p-4 bg-white border border-gray-50 rounded-2xl">
+            <p className="text-xs font-bold text-gray-400 dark:text-zinc-500 uppercase tracking-widest px-2">Histórico Recente</p>
+            {myPayments.slice(0, 3).map((p, pIdx) => (
+              <div key={`payment-${p.id || pIdx}-${pIdx}`} className="flex items-center justify-between p-4 bg-white dark:bg-zinc-800/80 border border-gray-50 dark:border-zinc-700/60 rounded-2xl">
                 <div>
-                  <p className="text-sm font-bold text-gray-900">{p.period}</p>
-                  <p className="text-[10px] text-gray-400 font-bold uppercase">{p.date ? format(p.date.toDate ? p.date.toDate() : new Date(p.date), 'dd/MM/yyyy') : ''}</p>
+                  <p className="text-sm font-bold text-gray-900 dark:text-white">{p.period}</p>
+                  <p className="text-[10px] text-gray-400 dark:text-zinc-500 font-bold uppercase">{p.date ? format(p.date.toDate ? p.date.toDate() : new Date(p.date), 'dd/MM/yyyy') : ''}</p>
                 </div>
-                <span className="text-sm font-black text-emerald-600">{formatCurrency(p.amount)}</span>
+                <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{formatCurrency(p.amount)}</span>
               </div>
             ))}
           </div>
@@ -488,28 +488,28 @@ export const StudentPortalView = () => {
 
         {/* Product Installments Section */}
         {myInstallments.length > 0 && (
-          <div className="p-8 bg-white border border-gray-100 shadow-sm rounded-[40px] space-y-6">
+          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 shadow-sm rounded-[40px] space-y-6">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-amber-100 rounded-xl">
-                <CreditCard className="w-5 h-5 text-amber-600" />
+              <div className="p-2 bg-amber-100 dark:bg-amber-900/30 rounded-xl">
+                <CreditCard className="w-5 h-5 text-amber-600 dark:text-amber-400" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900">Parcelas de Produtos</h3>
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Parcelas de Produtos</h3>
             </div>
 
             <div className="space-y-3">
-              {myInstallments.map(inst => (
-                <div key={`installment-${inst.id}`} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100">
+              {myInstallments.map((inst, instIdx) => (
+                <div key={`installment-${inst.id || instIdx}-${instIdx}`} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-zinc-800/50 rounded-2xl border border-gray-100 dark:border-zinc-800">
                   <div>
-                    <p className="text-sm font-bold text-gray-900">{inst.productName}</p>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase">
+                    <p className="text-sm font-bold text-gray-900 dark:text-white">{inst.productName}</p>
+                    <p className="text-[10px] text-gray-400 dark:text-zinc-500 font-bold uppercase">
                       Vencimento: {inst.dueDate ? format(inst.dueDate.toDate ? inst.dueDate.toDate() : new Date(inst.dueDate), 'dd/MM/yyyy') : 'N/A'} • {inst.installmentNumber}/{inst.totalInstallments}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-black text-gray-900">{formatCurrency(inst.amount)}</p>
+                    <p className="text-sm font-black text-gray-900 dark:text-white">{formatCurrency(inst.amount)}</p>
                     <span className={cn(
                       "text-[9px] font-black uppercase tracking-tighter px-2 py-0.5 rounded-full",
-                      inst.status === 'paid' ? "bg-emerald-100 text-emerald-600" : "bg-rose-100 text-rose-600"
+                      inst.status === 'paid' ? "bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400" : "bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400"
                     )}>
                       {inst.status === 'paid' ? 'Pago' : 'Pendente'}
                     </span>
@@ -521,42 +521,42 @@ export const StudentPortalView = () => {
         )}
 
         {/* Attendance Section */}
-        <div className="p-8 bg-white border border-gray-100 shadow-sm rounded-[40px] space-y-6">
+        <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-zinc-800 shadow-sm rounded-[40px] space-y-6">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-blue-100 rounded-xl">
-                <CheckCircle2 className="w-5 h-5 text-blue-600" />
+              <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-xl">
+                <CheckCircle2 className="w-5 h-5 text-blue-600 dark:text-blue-400" />
               </div>
-              <h3 className="text-xl font-bold text-gray-900">Frequência</h3>
+              <h3 className="text-xl font-bold text-gray-900 dark:text-white">Frequência</h3>
             </div>
           </div>
 
           <div className="space-y-4">
             {myCheckIns.length > 0 ? (
-              myCheckIns.slice(0, 5).map(c => (
-                <div key={`checkin-${c.id}`} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl">
+              myCheckIns.slice(0, 5).map((c, cIdx) => (
+                <div key={`checkin-${c.id || cIdx}-${cIdx}`} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-zinc-800/50 rounded-2xl">
                   <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-sm">
-                      <Clock className="w-5 h-5 text-gray-400" />
+                    <div className="w-10 h-10 bg-white dark:bg-zinc-800 rounded-xl flex items-center justify-center shadow-sm border border-transparent dark:border-zinc-700">
+                      <Clock className="w-5 h-5 text-gray-400 dark:text-zinc-500" />
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-gray-900">{c.className}</p>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase">
+                      <p className="text-sm font-bold text-gray-900 dark:text-white">{c.className}</p>
+                      <p className="text-[10px] text-gray-400 dark:text-zinc-500 font-bold uppercase">
                         {c.time ? format(c.time.toDate ? c.time.toDate() : new Date(c.time), "eeee, dd/MM", { locale: ptBR }) : ''}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-bold text-blue-600 bg-blue-50 px-3 py-1 rounded-full">PRESENÇA</span>
+                  <span className="text-xs font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-3 py-1 rounded-full">PRESENÇA</span>
                 </div>
               ))
             ) : (
               <div className="text-center py-12">
-                <p className="text-gray-400 italic">Nenhum check-in registrado.</p>
+                <p className="text-gray-400 dark:text-zinc-500 italic">Nenhum check-in registrado.</p>
               </div>
             )}
           </div>
           
-          <button className="w-full py-4 bg-gray-50 text-gray-600 font-bold rounded-2xl hover:bg-gray-100 transition-all">
+          <button className="w-full py-4 bg-gray-50 dark:bg-zinc-800 text-gray-600 dark:text-zinc-300 font-bold rounded-2xl hover:bg-gray-100 dark:hover:bg-zinc-700 transition-all">
             Ver Histórico Completo
           </button>
         </div>

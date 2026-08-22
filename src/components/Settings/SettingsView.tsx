@@ -283,12 +283,12 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
     <div className="space-y-8 animate-in fade-in duration-500">
       <header className="flex items-center justify-between">
         <div>
-          <h1 className="text-4xl font-black text-black italic uppercase tracking-tighter">Configurações</h1>
-          <p className="text-gray-500 font-medium">Gerencie as definições do sistema.</p>
+          <h1 className="text-4xl font-black text-black dark:text-white italic uppercase tracking-tighter">Configurações</h1>
+          <p className="text-gray-500 dark:text-gray-400 font-medium">Gerencie as definições do sistema.</p>
         </div>
       </header>
 
-      <div className="flex gap-4 border-b border-gray-100 pb-4 overflow-x-auto">
+      <div className="flex gap-4 border-b border-gray-100 dark:border-white/5 pb-4 overflow-x-auto">
         {[
           { id: 'belts', label: 'Faixas', icon: Shield },
           { id: 'logo', label: 'Identidade', icon: Palette },
@@ -302,7 +302,9 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
             onClick={() => setActiveSubTab(tab.id)}
             className={cn(
               "flex items-center gap-2 px-6 py-2 rounded-xl font-bold text-sm transition-all whitespace-nowrap",
-              activeSubTab === tab.id ? "bg-black text-white shadow-lg" : "text-gray-400 hover:bg-gray-50"
+              activeSubTab === tab.id 
+                ? "bg-black text-white dark:bg-white dark:text-black shadow-lg" 
+                : "text-gray-400 dark:text-gray-500 hover:bg-gray-50 dark:hover:bg-white/5"
             )}
           >
             <tab.icon className="w-4 h-4" />
@@ -314,14 +316,14 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
       {activeSubTab === 'belts' && (
         <div className="space-y-6">
           {/* Section 1: Gerenciamento de Categorias de Faixa */}
-          <div className="bg-white border border-gray-100 rounded-[32px] p-6 shadow-sm space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <div className="bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-gray-100 dark:border-white/5">
               <div>
-                <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white flex items-center gap-2">
                   <Shield className="w-5 h-5 text-amber-500" />
                   Categorias de Faixa
                 </h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-gray-400 dark:text-gray-500">
                   Gerencie as categorias de alunos/faixas da sua academia. Ao criar uma faixa, você pode associá-la a uma ou mais destas categorias.
                 </p>
               </div>
@@ -340,7 +342,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                       }
                     }
                   }}
-                  className="px-4 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-black"
+                  className="px-4 py-2 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 rounded-xl text-xs font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-black dark:focus:ring-white"
                 />
                 <button
                   type="button"
@@ -352,7 +354,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                       toast.error("Digite o nome da categoria");
                     }
                   }}
-                  className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-xs flex items-center gap-1.5 shrink-0 shadow-sm"
+                  className="px-4 py-2 bg-black text-white dark:bg-white dark:text-black font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all text-xs flex items-center gap-1.5 shrink-0 shadow-sm"
                 >
                   <Plus className="w-4 h-4" />
                   Adicionar
@@ -364,7 +366,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
               {beltCategories.map((cat) => (
                 <div
                   key={cat.id}
-                  className="group flex items-center gap-2 px-3.5 py-2 bg-gray-50 border border-gray-200 hover:border-gray-300 rounded-2xl text-xs font-bold text-gray-800 transition-all"
+                  className="group flex items-center gap-2 px-3.5 py-2 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20 rounded-2xl text-xs font-bold text-gray-800 dark:text-gray-200 transition-all"
                 >
                   <span>{cat.name}</span>
                   <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
@@ -376,7 +378,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           saveBeltCategory(cat.id, name.trim());
                         }
                       }}
-                      className="p-1 text-gray-400 hover:text-black hover:bg-gray-200/60 rounded-md transition-colors"
+                      className="p-1 text-gray-400 hover:text-black dark:hover:text-white hover:bg-gray-200/60 dark:hover:bg-white/10 rounded-md transition-colors"
                       title="Editar Categoria"
                     >
                       <Edit2 className="w-3 h-3" />
@@ -388,7 +390,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           deleteBeltCategory(cat.id);
                         }
                       }}
-                      className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                      className="p-1 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-md transition-colors"
                       title="Excluir Categoria"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -401,7 +403,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
           {/* Section 2: Lista de Faixas Cadastradas */}
           <div className="flex justify-between items-center">
-            <h2 className="text-xl font-bold text-gray-900">Faixas Cadastradas</h2>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Faixas Cadastradas</h2>
             <button 
               onClick={() => { 
                 setEditingBelt(null); 
@@ -416,7 +418,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 });
                 setIsBeltModalOpen(true); 
               }}
-              className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all shadow-md text-sm"
+              className="px-4 py-2 bg-black text-white dark:bg-white dark:text-black font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all shadow-md text-sm"
             >
               Nova Faixa
             </button>
@@ -428,10 +430,10 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 : (belt.category ? belt.category.split('/').map((c: string) => c.trim()).filter(Boolean) : ['Adulto']);
 
               return (
-                <div key={`settings-belt-${belt.id}-${index}`} className="p-6 bg-white border border-gray-100 rounded-[32px] shadow-sm flex items-center justify-between group">
+                <div key={`settings-belt-${belt.id}-${index}`} className="p-6 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm flex items-center justify-between group">
                   <div className="flex items-center gap-4 min-w-0">
                     <div 
-                      className="w-12 h-12 rounded-2xl shadow-inner border border-gray-100 overflow-hidden relative shrink-0" 
+                      className="w-12 h-12 rounded-2xl shadow-inner border border-gray-100 dark:border-white/10 overflow-hidden relative shrink-0" 
                       style={{ backgroundColor: belt.color }}
                     >
                       {belt.color2 && (
@@ -439,10 +441,10 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="font-bold text-gray-900 truncate">{normalizeBeltName(belt.name)}</p>
+                      <p className="font-bold text-gray-900 dark:text-white truncate">{normalizeBeltName(belt.name)}</p>
                       <div className="flex flex-wrap gap-1 mt-1">
                         {categoriesList.map((cat, cIdx) => (
-                          <span key={cIdx} className="px-2 py-0.5 bg-gray-100 text-gray-600 text-[9px] font-black uppercase rounded-md tracking-wider">
+                          <span key={cIdx} className="px-2 py-0.5 bg-gray-100 dark:bg-white/5 text-gray-600 dark:text-gray-400 text-[9px] font-black uppercase rounded-md tracking-wider">
                             {cat}
                           </span>
                         ))}
@@ -477,7 +479,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                         });
                         setIsBeltModalOpen(true); 
                       }}
-                      className="p-1.5 text-gray-400 hover:text-black hover:bg-gray-100 rounded-lg transition-all"
+                      className="p-1.5 text-gray-400 hover:text-black dark:hover:text-white hover:bg-gray-100 dark:hover:bg-white/10 rounded-lg transition-all"
                       title="Editar faixa"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -488,7 +490,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           await deleteBelt(belt.id);
                         }
                       }}
-                      className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-all"
+                      className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition-all"
                       title="Excluir faixa"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -502,24 +504,24 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
       )}
 
       {activeSubTab === 'logo' && (
-        <div className="max-w-2xl p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm space-y-8">
+        <div className="max-w-2xl p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-8">
           <div>
-            <h2 className="text-xl font-bold text-gray-900">Logo da Academia</h2>
-            <p className="text-sm text-gray-500">Personalize a identidade visual do seu sistema.</p>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white">Logo da Academia</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400">Personalize a identidade visual do seu sistema.</p>
           </div>
-          <div className="flex flex-col items-center justify-center p-12 border-2 border-dashed border-gray-100 rounded-[32px] bg-gray-50/50 relative">
+          <div className="flex flex-col items-center justify-center p-12 border-2 border-dashed border-gray-100 dark:border-white/10 rounded-[32px] bg-gray-50/50 dark:bg-white/2 relative">
             {isSavingLogo && (
-              <div className="absolute inset-0 z-10 bg-white/60 backdrop-blur-sm flex items-center justify-center rounded-[32px]">
-                <div className="w-8 h-8 border-4 border-black border-t-transparent rounded-full animate-spin" />
+              <div className="absolute inset-0 z-10 bg-white/60 dark:bg-black/60 backdrop-blur-sm flex items-center justify-center rounded-[32px]">
+                <div className="w-8 h-8 border-4 border-black dark:border-white border-t-transparent rounded-full animate-spin" />
               </div>
             )}
             <div className="relative group">
-              <div className="max-h-48 rounded-2xl shadow-lg overflow-hidden bg-white p-4">
+              <div className="max-h-48 rounded-2xl shadow-lg overflow-hidden bg-white dark:bg-zinc-800 p-4">
                 <Logo customSrc={logoPreview} size="md" />
               </div>
               <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity rounded-2xl flex items-center justify-center">
-                <label className="cursor-pointer p-4 bg-white rounded-full shadow-xl hover:scale-110 transition-transform">
-                  <Upload className="w-6 h-6 text-gray-900" />
+                <label className="cursor-pointer p-4 bg-white dark:bg-zinc-800 rounded-full shadow-xl hover:scale-110 transition-transform">
+                  <Upload className="w-6 h-6 text-gray-900 dark:text-white" />
                   <input type="file" className="hidden" accept="image/*" onChange={handleLogoUpload} disabled={isSavingLogo} />
                 </label>
               </div>
@@ -530,22 +532,22 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
       {activeSubTab === 'payments' && (
         <div className="max-w-2xl space-y-6">
-          <div className="p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm space-y-8">
+          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-8">
             <div className="flex items-center gap-4">
-              <div className="p-3 bg-emerald-100 rounded-2xl">
-                <CreditCard className="w-6 h-6 text-emerald-600" />
+              <div className="p-3 bg-emerald-100 dark:bg-emerald-500/10 rounded-2xl">
+                <CreditCard className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-gray-900">Integração de Pagamentos</h2>
-                <p className="text-sm text-gray-500">Configure as APIs para recebimento online.</p>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-white">Integração de Pagamentos</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Configure as APIs para recebimento online.</p>
               </div>
             </div>
 
             <form onSubmit={handleSavePaymentSettings} className="space-y-6">
               <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Provedor de Pagamento</label>
+                <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Provedor de Pagamento</label>
                 <select 
-                  className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none appearance-none font-bold"
+                  className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none appearance-none font-bold"
                   value={paymentForm.paymentProvider}
                   onChange={e => setPaymentForm({...paymentForm, paymentProvider: e.target.value})}
                 >
@@ -559,23 +561,23 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 <motion.div 
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="space-y-4 pt-4 border-t border-gray-100"
+                  className="space-y-4 pt-4 border-t border-gray-100 dark:border-white/5"
                 >
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Mercado Pago Public Key</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Mercado Pago Public Key</label>
                     <input 
                       type="text"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="APP_USR-..."
                       value={paymentForm.mercadoPagoPublicKey}
                       onChange={e => setPaymentForm({...paymentForm, mercadoPagoPublicKey: e.target.value})}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Mercado Pago Access Token</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Mercado Pago Access Token</label>
                     <input 
                       type="password"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="APP_USR-..."
                       value={paymentForm.mercadoPagoAccessToken}
                       onChange={e => setPaymentForm({...paymentForm, mercadoPagoAccessToken: e.target.value})}
@@ -588,31 +590,31 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 <motion.div 
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
-                  className="space-y-4 pt-4 border-t border-gray-100"
+                  className="space-y-4 pt-4 border-t border-gray-100 dark:border-white/5"
                 >
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Stripe Publishable Key</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Stripe Publishable Key</label>
                     <input 
                       type="text"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="pk_test_..."
                       value={paymentForm.stripePublicKey}
                       onChange={e => setPaymentForm({...paymentForm, stripePublicKey: e.target.value})}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Stripe Secret Key</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Stripe Secret Key</label>
                     <input 
                       type="password"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="sk_test_..."
                       value={paymentForm.stripeSecretKey}
                       onChange={e => setPaymentForm({...paymentForm, stripeSecretKey: e.target.value})}
                     />
                   </div>
-                  <div className="p-4 bg-amber-50 rounded-2xl flex gap-3">
+                  <div className="p-4 bg-amber-50 dark:bg-amber-500/10 rounded-2xl flex gap-3">
                     <AlertCircle className="w-5 h-5 text-amber-500 shrink-0" />
-                    <p className="text-[10px] text-amber-700 font-medium leading-relaxed">
+                    <p className="text-[10px] text-amber-700 dark:text-amber-300 font-medium leading-relaxed">
                       Lembre-se: Chaves secretas nunca devem ser compartilhadas. Elas serão salvas de forma segura no seu banco de dados privado.
                     </p>
                   </div>
@@ -622,10 +624,10 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
               <button 
                 type="submit" 
                 disabled={isSavingPayment}
-                className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition-all uppercase italic shadow-lg active:scale-95 flex items-center justify-center gap-2"
+                className="w-full py-4 bg-black text-white dark:bg-white dark:text-black font-black rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all uppercase italic shadow-lg active:scale-95 flex items-center justify-center gap-2"
               >
                 {isSavingPayment ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-white dark:border-black border-t-transparent rounded-full animate-spin" />
                 ) : (
                   "Salvar Configurações"
                 )}
@@ -637,40 +639,40 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
       {activeSubTab === 'integrations' && (
         <div className="max-w-2xl space-y-6">
-          <div className="p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm space-y-8">
+          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-8">
             <div className="flex items-center gap-4">
-              <div className="p-3 bg-blue-100 rounded-2xl">
-                <Package className="w-6 h-6 text-blue-600" />
+              <div className="p-3 bg-blue-100 dark:bg-blue-500/10 rounded-2xl">
+                <Package className="w-6 h-6 text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-gray-900">Integração Wellhub (Gympass)</h2>
-                <p className="text-sm text-gray-500">Conecte sua academia ao ecossistema global da Wellhub.</p>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-white">Integração Wellhub (Gympass)</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Conecte sua academia ao ecossistema global da Wellhub.</p>
               </div>
             </div>
 
             <form onSubmit={handleSaveGympassSettings} className="space-y-6">
-              <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
-                <p className="text-xs text-blue-700 leading-relaxed">
+              <div className="p-4 bg-blue-50 dark:bg-blue-500/10 rounded-2xl border border-blue-100 dark:border-blue-500/20">
+                <p className="text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
                   Para obter suas chaves de API, acesse o <strong>Portal do Parceiro Wellhub</strong> e solicite acesso às <strong>Partner APIs</strong>.
                 </p>
               </div>
 
               <div className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Client ID (API Key)</label>
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Client ID (API Key)</label>
                   <input 
                     type="text"
-                    className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                    className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                     placeholder="Seu Client ID fornecido pelo Gympass"
                     value={gympassForm.clientId}
                     onChange={e => setGympassForm({...gympassForm, clientId: e.target.value})}
                   />
                 </div>
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Client Secret</label>
+                  <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Client Secret</label>
                   <input 
                     type="password"
-                    className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                    className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                     placeholder="Seu Client Secret (Segredo da API)"
                     value={gympassForm.clientSecret}
                     onChange={e => setGympassForm({...gympassForm, clientSecret: e.target.value})}
@@ -678,9 +680,9 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 </div>
               </div>
 
-              <div className="p-4 bg-emerald-50 rounded-2xl flex gap-3">
+              <div className="p-4 bg-emerald-50 dark:bg-emerald-500/10 rounded-2xl flex gap-3">
                 <Shield className="w-5 h-5 text-emerald-500 shrink-0" />
-                <p className="text-[10px] text-emerald-700 font-medium leading-relaxed">
+                <p className="text-[10px] text-emerald-700 dark:text-emerald-300 font-medium leading-relaxed">
                   Estes dados são sensíveis e ficarão armazenados em um bando de dados isolado e criptografado, acessível apenas por administradores do sistema.
                 </p>
               </div>
@@ -688,10 +690,10 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
               <button 
                 type="submit" 
                 disabled={isSavingIntegrations}
-                className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition-all uppercase italic shadow-lg active:scale-95 flex items-center justify-center gap-2"
+                className="w-full py-4 bg-black text-white dark:bg-white dark:text-black font-black rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all uppercase italic shadow-lg active:scale-95 flex items-center justify-center gap-2"
               >
                 {isSavingIntegrations ? (
-                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <div className="w-5 h-5 border-2 border-white dark:border-black border-t-transparent rounded-full animate-spin" />
                 ) : (
                   "Ativar Integração"
                 )}
@@ -699,34 +701,34 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
             </form>
 
             {/* Mercado Pago Section in Integrations */}
-            <div className="pt-8 border-t border-gray-100 space-y-6">
+            <div className="pt-8 border-t border-gray-100 dark:border-white/5 space-y-6">
               <div className="flex items-center gap-4">
-                <div className="p-3 bg-blue-100 rounded-2xl">
-                  <CreditCard className="w-6 h-6 text-blue-600" />
+                <div className="p-3 bg-blue-100 dark:bg-blue-500/10 rounded-2xl">
+                  <CreditCard className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold text-gray-900">Mercado Pago</h2>
-                  <p className="text-sm text-gray-500">Configuração rápida para pagamentos via PIX e Cartão.</p>
+                  <h2 className="text-xl font-bold text-gray-900 dark:text-white">Mercado Pago</h2>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">Configuração rápida para pagamentos via PIX e Cartão.</p>
                 </div>
               </div>
 
               <form onSubmit={handleSavePaymentSettings} className="space-y-6">
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Public Key</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Public Key</label>
                     <input 
                       type="text"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="APP_USR-..."
                       value={paymentForm.mercadoPagoPublicKey}
                       onChange={e => setPaymentForm({...paymentForm, mercadoPagoPublicKey: e.target.value})}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Access Token</label>
+                    <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500 ml-2">Access Token</label>
                     <input 
                       type="password"
-                      className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none font-mono text-xs"
+                      className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none font-mono text-xs"
                       placeholder="APP_USR-..."
                       value={paymentForm.mercadoPagoAccessToken}
                       onChange={e => setPaymentForm({...paymentForm, mercadoPagoAccessToken: e.target.value})}
@@ -740,9 +742,9 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                     id="enableMP"
                     checked={paymentForm.paymentProvider === 'MercadoPago'}
                     onChange={e => setPaymentForm({...paymentForm, paymentProvider: e.target.checked ? 'MercadoPago' : 'None'})}
-                    className="w-5 h-5 rounded border-gray-300 text-black focus:ring-black"
+                    className="w-5 h-5 rounded border-gray-300 dark:border-white/20 text-black dark:text-white focus:ring-black dark:focus:ring-white bg-white dark:bg-zinc-800"
                   />
-                  <label htmlFor="enableMP" className="text-sm font-bold text-gray-700">Ativar Mercado Pago como provedor principal</label>
+                  <label htmlFor="enableMP" className="text-sm font-bold text-gray-700 dark:text-gray-300">Ativar Mercado Pago como provedor principal</label>
                 </div>
 
                 <button 
@@ -764,21 +766,21 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
       {activeSubTab === 'data' && (
         <div className="max-w-4xl space-y-6">
-          <div className="p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm space-y-8">
+          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-8">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="p-3 bg-blue-100 rounded-2xl">
-                    <Database className="w-6 h-6 text-blue-600" />
+                  <div className="p-3 bg-blue-100 dark:bg-blue-500/10 rounded-2xl">
+                    <Database className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-gray-900">Gestão de Backups</h2>
-                    <p className="text-sm text-gray-500">Backups automáticos e manuais em nuvem.</p>
+                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">Gestão de Backups</h2>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Backups automáticos e manuais em nuvem.</p>
                   </div>
                 </div>
                 <button 
                   onClick={() => handleCloudBackup('Manual')}
                   disabled={isGeneratingBackupLocal}
-                  className="px-6 py-3 bg-black text-white font-bold rounded-2xl hover:bg-gray-800 transition-all flex items-center gap-2 italic uppercase tracking-tighter text-xs"
+                  className="px-6 py-3 bg-black text-white dark:bg-white dark:text-black font-bold rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all flex items-center gap-2 italic uppercase tracking-tighter text-xs"
                 >
                   <div className={cn("w-2 h-2 rounded-full bg-emerald-400 animate-pulse", isGeneratingBackupLocal && "bg-gray-400")} />
                   {isGeneratingBackupLocal ? 'Gerando...' : 'Backup Instantâneo'}
@@ -788,12 +790,12 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button 
                 onClick={handleExportAllData}
-                className="flex flex-col items-center justify-center p-8 bg-gray-50 rounded-[32px] border border-gray-100 hover:bg-gray-100 transition-all group"
+                className="flex flex-col items-center justify-center p-8 bg-gray-50 dark:bg-white/5 rounded-[32px] border border-gray-100 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 transition-all group"
               >
-                <div className="p-4 bg-white rounded-2xl shadow-sm mb-4 group-hover:scale-110 transition-transform">
-                  <Download className="w-6 h-6 text-emerald-600" />
+                <div className="p-4 bg-white dark:bg-zinc-800 rounded-2xl shadow-sm mb-4 group-hover:scale-110 transition-transform">
+                  <Download className="w-6 h-6 text-emerald-600 dark:text-emerald-400" />
                 </div>
-                <span className="font-bold text-gray-900">Exportar Excel</span>
+                <span className="font-bold text-gray-900 dark:text-white">Exportar Excel</span>
                 <span className="text-[10px] text-gray-400 font-bold uppercase mt-1">Planilha Local</span>
               </button>
 
@@ -806,40 +808,40 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                   link.click();
                   toast.success("Backup JSON baixado!");
                 }}
-                className="flex flex-col items-center justify-center p-8 bg-gray-50 rounded-[32px] border border-gray-100 hover:bg-gray-100 transition-all group"
+                className="flex flex-col items-center justify-center p-8 bg-gray-50 dark:bg-white/5 rounded-[32px] border border-gray-100 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 transition-all group"
               >
-                <div className="p-4 bg-white rounded-2xl shadow-sm mb-4 group-hover:scale-110 transition-transform">
-                  <FileJson className="w-6 h-6 text-blue-600" />
+                <div className="p-4 bg-white dark:bg-zinc-800 rounded-2xl shadow-sm mb-4 group-hover:scale-110 transition-transform">
+                  <FileJson className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 </div>
-                <span className="font-bold text-gray-900">Exportar JSON</span>
+                <span className="font-bold text-gray-900 dark:text-white">Exportar JSON</span>
                 <span className="text-[10px] text-gray-400 font-bold uppercase mt-1">Desenvolvedor</span>
               </button>
             </div>
 
             <div className="space-y-4">
               <h3 className="text-xs font-black uppercase tracking-widest text-gray-400 ml-4">Histórico de Backups na Nuvem</h3>
-              <div className="overflow-hidden border border-gray-50 rounded-[28px]">
+              <div className="overflow-hidden border border-gray-50 dark:border-white/5 rounded-[28px]">
                 <table className="w-full text-left">
-                  <thead className="bg-gray-50 border-b border-gray-50">
+                  <thead className="bg-gray-50 dark:bg-white/5 border-b border-gray-50 dark:border-white/5">
                     <tr>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500">Data</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500">Tipo</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500">Tamanho</th>
-                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500 text-right">Ação</th>
+                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Data</th>
+                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Tipo</th>
+                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400">Tamanho</th>
+                      <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-gray-500 dark:text-gray-400 text-right">Ação</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-gray-50 dark:divide-white/5">
                     {backups.map(backup => (
-                      <tr key={backup.id} className="hover:bg-gray-50/50 transition-colors">
+                      <tr key={backup.id} className="hover:bg-gray-50/50 dark:hover:bg-white/5 transition-colors">
                         <td className="px-6 py-4">
-                          <p className="text-xs font-black text-gray-900">
+                          <p className="text-xs font-black text-gray-900 dark:text-white">
                             {backup.createdAt?.toDate ? format(backup.createdAt.toDate(), 'dd/MM/yyyy HH:mm') : 'Pendente...'}
                           </p>
                         </td>
                         <td className="px-6 py-4">
                           <span className={cn(
                             "px-2 py-1 rounded-lg text-[8px] font-black uppercase tracking-widest",
-                            backup.type === 'Automatic' ? "bg-blue-50 text-blue-600" : "bg-emerald-50 text-emerald-600"
+                            backup.type === 'Automatic' ? "bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400" : "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                           )}>
                             {backup.type === 'Automatic' ? 'Automático' : 'Manual'}
                           </span>
@@ -858,7 +860,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                               a.download = backup.fileName;
                               a.click();
                             }}
-                            className="p-2 text-gray-400 hover:text-black transition-colors"
+                            className="p-2 text-gray-400 hover:text-black dark:hover:text-white transition-colors"
                           >
                             <Download className="w-4 h-4" />
                           </button>
@@ -881,45 +883,45 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
       )}
       {activeSubTab === 'account' && (
         <div className="max-w-2xl space-y-6">
-          <div className="p-8 bg-white border border-gray-100 rounded-[32px] shadow-sm space-y-8">
+          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-8">
             <div className="flex items-center gap-4">
-              <div className="p-3 bg-blue-100 rounded-2xl">
-                <UserIcon className="w-6 h-6 text-blue-600" />
+              <div className="p-3 bg-blue-100 dark:bg-blue-500/10 rounded-2xl">
+                <UserIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-gray-900">Segurança da Conta</h2>
-                <p className="text-sm text-gray-500">Gerencie seu acesso e vínculos externos.</p>
+                <h2 className="text-xl font-bold text-gray-900 dark:text-white">Segurança da Conta</h2>
+                <p className="text-sm text-gray-500 dark:text-gray-400">Gerencie seu acesso e vínculos externos.</p>
               </div>
             </div>
 
             <div className="space-y-6">
-              <div className="p-6 bg-gray-50 rounded-3xl space-y-4">
+              <div className="p-6 bg-gray-50 dark:bg-white/5 rounded-3xl space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-[10px] font-black uppercase tracking-widest text-gray-400">E-mail de Login</p>
-                    <p className="font-bold text-gray-900">{user?.email}</p>
+                    <p className="text-[10px] font-black uppercase tracking-widest text-gray-400 dark:text-gray-500">E-mail de Login</p>
+                    <p className="font-bold text-gray-900 dark:text-white">{user?.email}</p>
                   </div>
-                  <div className="px-3 py-1 bg-gray-200 text-gray-600 text-[8px] font-black uppercase rounded-lg tracking-widest">
+                  <div className="px-3 py-1 bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 text-[8px] font-black uppercase rounded-lg tracking-widest">
                     Padrão
                   </div>
                 </div>
               </div>
 
-              <div className="p-6 border border-gray-100 rounded-3xl space-y-6">
+              <div className="p-6 border border-gray-100 dark:border-white/10 rounded-3xl space-y-6">
                 <div className="flex items-start justify-between">
                   <div className="flex gap-4">
-                    <div className="p-3 bg-gray-100 rounded-2xl">
+                    <div className="p-3 bg-gray-100 dark:bg-zinc-800 rounded-2xl">
                       <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" className="w-5 h-5" alt="Google" />
                     </div>
                     <div>
-                      <h3 className="font-bold text-gray-900">Google Authentication</h3>
-                      <p className="text-xs text-gray-500 max-w-xs">Permite que você acesse o sistema sem precisar digitar sua senha.</p>
+                      <h3 className="font-bold text-gray-900 dark:text-white">Google Authentication</h3>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 max-w-xs">Permite que você acesse o sistema sem precisar digitar sua senha.</p>
                     </div>
                   </div>
                   
                   {user?.providerData.some(p => p.providerId === 'google.com') ? (
                     <div className="flex flex-col items-end gap-2">
-                      <span className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-black uppercase rounded-full tracking-widest">
+                      <span className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase rounded-full tracking-widest">
                         <ShieldCheck className="w-3 h-3" />
                         Vinculado
                       </span>
@@ -949,7 +951,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           toast.error("Erro ao vincular conta. Tente novamente.");
                         }
                       }}
-                      className="flex items-center gap-2 px-6 py-3 bg-black text-white font-black text-xs rounded-2xl hover:bg-gray-800 transition-all uppercase italic tracking-tighter"
+                      className="flex items-center gap-2 px-6 py-3 bg-black text-white dark:bg-white dark:text-black font-black text-xs rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all uppercase italic tracking-tighter"
                     >
                       <Link className="w-4 h-4" />
                       Vincular Agora
@@ -965,29 +967,29 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
         {isBeltModalOpen && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={closeBeltModal} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white rounded-[40px] shadow-2xl overflow-hidden p-8">
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-transparent dark:border-white/10 rounded-[40px] shadow-2xl overflow-hidden p-8">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-black text-black italic uppercase tracking-tighter">{editingBelt ? 'Editar Faixa' : 'Nova Faixa'}</h2>
-                <button type="button" onClick={closeBeltModal} className="p-2 text-gray-400 hover:text-black rounded-full hover:bg-gray-100 transition-colors">
+                <h2 className="text-2xl font-black text-black dark:text-white italic uppercase tracking-tighter">{editingBelt ? 'Editar Faixa' : 'Nova Faixa'}</h2>
+                <button type="button" onClick={closeBeltModal} className="p-2 text-gray-400 hover:text-black dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-white/10 transition-colors">
                   <X className="w-5 h-5" />
                 </button>
               </div>
               <form onSubmit={handleSaveBelt} className="space-y-4">
-                <input required placeholder="Nome da Faixa" className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none" value={beltForm.name} onChange={e => setBeltForm({...beltForm, name: e.target.value})} />
+                <input required placeholder="Nome da Faixa" className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 text-gray-900 dark:text-white rounded-2xl outline-none" value={beltForm.name} onChange={e => setBeltForm({...beltForm, name: e.target.value})} />
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-400 ml-2">Cor Principal</label>
-                    <input type="color" className="w-full h-12 bg-gray-50 rounded-xl outline-none p-1" value={beltForm.color} onChange={e => setBeltForm({...beltForm, color: e.target.value})} />
+                    <label className="text-xs font-bold text-gray-400 dark:text-gray-500 ml-2">Cor Principal</label>
+                    <input type="color" className="w-full h-12 bg-gray-50 dark:bg-zinc-800 rounded-xl outline-none p-1" value={beltForm.color} onChange={e => setBeltForm({...beltForm, color: e.target.value})} />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-xs font-bold text-gray-400 ml-2">Cor Secundária (Opcional)</label>
-                    <input type="color" className="w-full h-12 bg-gray-50 rounded-xl outline-none p-1" value={beltForm.color2} onChange={e => setBeltForm({...beltForm, color2: e.target.value})} />
+                    <label className="text-xs font-bold text-gray-400 dark:text-gray-500 ml-2">Cor Secundária (Opcional)</label>
+                    <input type="color" className="w-full h-12 bg-gray-50 dark:bg-zinc-800 rounded-xl outline-none p-1" value={beltForm.color2} onChange={e => setBeltForm({...beltForm, color2: e.target.value})} />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between ml-2">
-                    <label className="text-xs font-bold text-gray-400">Categorias da Faixa</label>
-                    <span className="text-[10px] text-gray-400 font-medium">
+                    <label className="text-xs font-bold text-gray-400 dark:text-gray-500">Categorias da Faixa</label>
+                    <span className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
                       (Selecione uma ou mais)
                     </span>
                   </div>
@@ -1034,12 +1036,12 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                             className={cn(
                               "py-2.5 px-3 rounded-xl font-bold transition-all text-xs flex items-center justify-between border",
                               isSelected 
-                                ? "bg-black text-white border-black shadow-sm" 
-                                : "bg-gray-50 text-gray-400 border-gray-100 hover:bg-gray-100 hover:text-gray-700"
+                                ? "bg-black text-white dark:bg-white dark:text-black border-black dark:border-white shadow-sm" 
+                                : "bg-gray-50 dark:bg-white/5 text-gray-400 dark:text-gray-400 border-gray-100 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 hover:text-gray-700 dark:hover:text-gray-200"
                             )}
                           >
                             <span className="truncate">{cat.label}</span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0 ml-1" />}
+                            {isSelected && <Check className="w-3.5 h-3.5 text-emerald-400 dark:text-emerald-600 shrink-0 ml-1" />}
                           </button>
                         );
                       });
@@ -1048,8 +1050,8 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
                   <div className="pt-1 flex items-center justify-between ml-2">
                     {beltForm.categories && beltForm.categories.length > 0 && (
-                      <p className="text-[10px] text-gray-400 font-medium">
-                        Selecionadas: <strong className="text-gray-800 font-bold">{(beltForm.categories || []).join(', ')}</strong>
+                      <p className="text-[10px] text-gray-400 dark:text-gray-500 font-medium">
+                        Selecionadas: <strong className="text-gray-800 dark:text-gray-200 font-bold">{(beltForm.categories || []).join(', ')}</strong>
                       </p>
                     )}
                     <button
@@ -1067,14 +1069,14 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           });
                         }
                       }}
-                      className="text-[10px] text-black font-bold hover:underline flex items-center gap-1 ml-auto"
+                      className="text-[10px] text-black dark:text-white font-bold hover:underline flex items-center gap-1 ml-auto"
                     >
                       <Plus className="w-3 h-3" />
                       + Criar Categoria
                     </button>
                   </div>
                 </div>
-                <button type="submit" className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition-all uppercase italic">Salvar</button>
+                <button type="submit" className="w-full py-4 bg-black text-white dark:bg-white dark:text-black font-black rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all uppercase italic">Salvar</button>
               </form>
             </motion.div>
           </div>

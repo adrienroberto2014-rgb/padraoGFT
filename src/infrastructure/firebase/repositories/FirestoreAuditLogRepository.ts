@@ -10,7 +10,7 @@ import { BaseFirestoreRepository } from './BaseFirestoreRepository';
 
 export class FirestoreAuditLogRepository extends BaseFirestoreRepository<AuditLog> {
   constructor(db: Firestore, tenantId: string = 'default_gym') {
-    super(db, 'audit_logs', 'createdAt', tenantId);
+    super(db, 'audit_logs', '', tenantId);
   }
 
   async logAction(logData: Omit<AuditLog, 'id' | 'createdAt' | 'tenantId'> & { createdAt?: any }): Promise<string> {

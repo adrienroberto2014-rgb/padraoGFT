@@ -361,33 +361,34 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                 <div className="h-[280px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={presenceData} margin={{ top: 0, right: 0, left: -25, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#e2e8f0" strokeOpacity={0.5} />
+                      <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#71717a" strokeOpacity={0.2} />
                       <XAxis 
                         dataKey="day" 
                         axisLine={false} 
                         tickLine={false} 
-                        tick={{ fontSize: 10, fontWeight: 600, fill: '#71717a' }}
+                        tick={{ fontSize: 10, fontWeight: 600, fill: '#a1a1aa' }}
                         dy={10}
                       />
                       <YAxis 
                         axisLine={false} 
                         tickLine={false} 
-                        tick={{ fontSize: 10, fontWeight: 600, fill: '#71717a' }}
+                        tick={{ fontSize: 10, fontWeight: 600, fill: '#a1a1aa' }}
                       />
                       <Tooltip 
-                        cursor={{ fill: 'rgba(0,0,0,0.02)' }}
+                        cursor={{ fill: 'rgba(161, 161, 170, 0.08)' }}
                         contentStyle={{ 
                           borderRadius: '12px', 
-                          border: 'none', 
-                          boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)',
-                          backgroundColor: '#fff',
+                          border: '1px solid rgba(161, 161, 170, 0.2)', 
+                          boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.3)',
+                          backgroundColor: '#18181b',
+                          color: '#f4f4f5',
                           padding: '12px'
                         }}
-                        itemStyle={{ fontSize: '11px', fontWeight: 700 }}
-                        labelStyle={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', marginBottom: '8px', color: '#18181b' }}
+                        itemStyle={{ fontSize: '11px', fontWeight: 700, color: '#f4f4f5' }}
+                        labelStyle={{ fontSize: '10px', fontWeight: 800, textTransform: 'uppercase', marginBottom: '8px', color: '#a1a1aa' }}
                       />
-                      <Bar dataKey="bjj" stackId="a" fill="#18181b" radius={[0, 0, 0, 0]} name="BJJ" barSize={16} />
-                      <Bar dataKey="muayThai" stackId="a" fill="#a1a1aa" radius={[4, 4, 0, 0]} name="Muay Thai" barSize={16} />
+                      <Bar dataKey="bjj" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} name="BJJ" barSize={16} />
+                      <Bar dataKey="muayThai" stackId="a" fill="#f43f5e" radius={[4, 4, 0, 0]} name="Muay Thai" barSize={16} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -689,22 +690,29 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
               <div className="h-[380px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={presenceData}>
-                    <CartesianGrid strokeDasharray="5 5" vertical={false} stroke="#e2e8f0" strokeOpacity={0.4} />
+                    <CartesianGrid strokeDasharray="5 5" vertical={false} stroke="#71717a" strokeOpacity={0.2} />
                     <XAxis 
                       dataKey="day" 
                       axisLine={false} 
                       tickLine={false} 
-                      tick={{ fontSize: 11, fontWeight: 600, fill: '#71717a' }}
+                      tick={{ fontSize: 11, fontWeight: 600, fill: '#a1a1aa' }}
                       dy={10}
                     />
-                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fontWeight: 600, fill: '#71717a' }} />
+                    <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fontWeight: 600, fill: '#a1a1aa' }} />
                     <Tooltip 
-                      cursor={{ fill: 'rgba(0,0,0,0.02)' }}
-                      contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)' }}
-                      labelStyle={{ fontWeight: 800, textTransform: 'uppercase', color: '#18181b', marginBottom: '8px' }}
+                      cursor={{ fill: 'rgba(161, 161, 170, 0.08)' }}
+                      contentStyle={{ 
+                        borderRadius: '16px', 
+                        border: '1px solid rgba(161, 161, 170, 0.2)', 
+                        boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.3)',
+                        backgroundColor: '#18181b',
+                        color: '#f4f4f5'
+                      }}
+                      itemStyle={{ color: '#f4f4f5', fontWeight: 700 }}
+                      labelStyle={{ fontWeight: 800, textTransform: 'uppercase', color: '#a1a1aa', marginBottom: '8px' }}
                     />
-                    <Bar dataKey="bjj" stackId="a" fill="#18181b" radius={[0, 0, 0, 0]} name="BJJ" barSize={32} />
-                    <Bar dataKey="muayThai" stackId="a" fill="#a1a1aa" radius={[8, 8, 0, 0]} name="Muay Thai" barSize={32} />
+                    <Bar dataKey="bjj" stackId="a" fill="#3b82f6" radius={[0, 0, 0, 0]} name="BJJ" barSize={32} />
+                    <Bar dataKey="muayThai" stackId="a" fill="#f43f5e" radius={[8, 8, 0, 0]} name="Muay Thai" barSize={32} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

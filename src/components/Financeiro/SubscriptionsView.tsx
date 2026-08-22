@@ -157,12 +157,12 @@ export const SubscriptionsView = ({ subscriptions = [] }: { subscriptions: any[]
 };
 
 const StatCard = ({ title, value, icon }: { title: string, value: string | number, icon: React.ReactNode }) => (
-  <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex items-start justify-between">
+  <div className="bg-white dark:bg-zinc-900 p-6 rounded-xl border border-slate-200 dark:border-zinc-800 shadow-sm flex items-start justify-between">
     <div>
-      <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
-      <p className="text-2xl font-bold text-slate-900">{value}</p>
+      <p className="text-sm font-medium text-slate-500 dark:text-zinc-400 mb-1">{title}</p>
+      <p className="text-2xl font-bold text-slate-900 dark:text-zinc-100">{value}</p>
     </div>
-    <div className="w-10 h-10 bg-slate-50 rounded-lg flex items-center justify-center">
+    <div className="w-10 h-10 bg-slate-50 dark:bg-zinc-800 rounded-lg flex items-center justify-center">
       {icon}
     </div>
   </div>

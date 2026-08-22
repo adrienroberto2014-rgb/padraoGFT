@@ -26,7 +26,10 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
   protected async getWithConstraints(...constraints: QueryConstraint[]): Promise<T[]> {
     try {
       const finalConstraints = [where('tenantId', '==', this.tenantId), ...constraints];
-      const q = query(collection(this.db, this.collectionName), ...finalConstraints, orderBy(this.defaultOrderBy));
+      if (this.defaultOrderBy) {
+        finalConstraints.push(orderBy(this.defaultOrderBy));
+      }
+      const q = query(collection(this.db, this.collectionName), ...finalConstraints);
       const snapshot = await getDocs(q);
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as T));
     } catch (error) {
@@ -98,7 +101,10 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
 
   subscribeWithConstraints(callback: (data: T[]) => void, ...constraints: QueryConstraint[]): () => void {
     const finalConstraints = [where('tenantId', '==', this.tenantId), ...constraints];
-    const q = query(collection(this.db, this.collectionName), ...finalConstraints, orderBy(this.defaultOrderBy));
+    if (this.defaultOrderBy) {
+      finalConstraints.push(orderBy(this.defaultOrderBy));
+    }
+    const q = query(collection(this.db, this.collectionName), ...finalConstraints);
     return onSnapshot(q, (snapshot) => {
       callback(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as T)));
     }, (error) => {

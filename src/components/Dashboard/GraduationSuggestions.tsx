@@ -87,10 +87,10 @@ export const GraduationSuggestions = ({ students, checkIns, belts }: GraduationS
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {suggestions.map(student => (
-          <div key={`suggest-${student.id}`} className="group p-4 bg-zinc-50 dark:bg-white/2 rounded-2xl transition-all border border-transparent hover:border-zinc-200 dark:hover:border-white/10">
+          <div key={`suggest-${student.id}`} className="group p-4 bg-zinc-50 dark:bg-zinc-800/60 rounded-2xl transition-all border border-transparent hover:border-zinc-200 dark:hover:border-white/10">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-800 shadow-sm flex items-center justify-center text-[10px] font-bold text-zinc-400">
+                <div className="w-8 h-8 rounded-full bg-white dark:bg-zinc-700 shadow-sm flex items-center justify-center text-[10px] font-bold text-zinc-400 dark:text-zinc-300">
                   {student.name.charAt(0)}
                 </div>
                 <div className="min-w-0">
@@ -103,7 +103,7 @@ export const GraduationSuggestions = ({ students, checkIns, belts }: GraduationS
               <div className="text-right">
                 <span className={cn(
                   "px-2 py-0.5 rounded-lg text-[9px] font-bold uppercase",
-                  student.progress >= 100 ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600" : "bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300"
+                  student.progress >= 100 ? "bg-emerald-50 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400" : "bg-zinc-200 dark:bg-zinc-700 text-zinc-600 dark:text-zinc-300"
                 )}>
                   {student.progress}%
                 </span>

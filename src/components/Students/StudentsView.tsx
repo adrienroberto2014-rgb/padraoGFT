@@ -692,7 +692,7 @@ export const StudentsView = () => {
       <header className="flex flex-col md:flex-row md:items-center justify-between gap-6 pb-2">
         <div className="space-y-1">
           <h1 className="text-3xl sm:text-4xl font-black text-black dark:text-white italic uppercase tracking-tighter">Alunos</h1>
-          <p className="text-xs sm:text-sm text-gray-600 font-medium">Gerencie o cadastro e a evolução dos seus atletas.</p>
+          <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 font-medium">Gerencie o cadastro e a evolução dos seus atletas.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button 
@@ -700,8 +700,8 @@ export const StudentsView = () => {
             className={cn(
               "px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border",
               showArchived 
-                ? "bg-rose-50 border-rose-200 text-rose-600" 
-                : "bg-white border-gray-100 dark:bg-white/5 dark:border-white/10 text-gray-600 hover:bg-gray-50"
+                ? "bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-950/30 dark:border-rose-900/40 dark:text-rose-400" 
+                : "bg-white border-gray-100 dark:bg-white/5 dark:border-white/10 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/10"
             )}
           >
             {showArchived ? 'Ver Ativos' : 'Arquivados'}
@@ -742,7 +742,7 @@ export const StudentsView = () => {
                 } as any);
                 setIsModalOpen(true); 
               }}
-              className="flex-1 sm:flex-none flex items-center justify-center px-6 py-3 text-sm font-black text-white bg-black rounded-xl hover:bg-gray-800 transition-all shadow-lg uppercase italic tracking-wider whitespace-nowrap"
+              className="flex-1 sm:flex-none flex items-center justify-center px-6 py-3 text-sm font-black text-white bg-black dark:bg-white dark:text-black rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all shadow-lg uppercase italic tracking-wider whitespace-nowrap"
             >
               <Plus className="w-4 h-4 mr-2" />
               Novo Aluno
@@ -751,7 +751,7 @@ export const StudentsView = () => {
         </div>
       </header>
 
-      <div className="p-6 bg-white border border-gray-100 shadow-sm rounded-[32px]">
+      <div className="p-6 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/5 shadow-sm rounded-[32px]">
         <div className="space-y-4 mb-8">
           <div className="flex flex-col lg:flex-row gap-4">
             <div className="relative flex-1">
@@ -759,7 +759,7 @@ export const StudentsView = () => {
               <input 
                 type="text" 
                 placeholder="Buscar por nome, email ou telefone..." 
-                className="w-full pl-12 pr-4 py-4 bg-gray-50 dark:bg-white/5 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 transition-all outline-none"
+                className="w-full pl-12 pr-4 py-4 bg-gray-50 dark:bg-white/5 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-all outline-none"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
@@ -1097,7 +1097,7 @@ export const StudentsView = () => {
                   </button>
                   <button 
                     onClick={() => { setSelectedStudent(student); setActiveSubTab('financeiro'); }}
-                    className="flex-1 py-2 bg-emerald-50 text-emerald-600 text-xs font-bold rounded-xl hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
+                    className="flex-1 py-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300 text-xs font-bold rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all flex items-center justify-center gap-2 border border-emerald-100/50 dark:border-emerald-800/30"
                   >
                     <DollarSign className="w-3 h-3" />
                     Histórico
@@ -1122,7 +1122,7 @@ export const StudentsView = () => {
                         }); 
                         setIsModalOpen(true); 
                       }}
-                      className="p-2 bg-gray-50 text-gray-400 hover:text-black rounded-xl transition-colors"
+                      className="p-2 bg-gray-50 dark:bg-white/5 text-gray-400 hover:text-black dark:hover:text-white rounded-xl transition-colors"
                       title="Editar Aluno"
                     >
                       <Edit2 className="w-4 h-4" />
@@ -1162,7 +1162,7 @@ export const StudentsView = () => {
               </div>
             </div>
           ); }) : (
-            <div className="col-span-full py-20 flex flex-col items-center justify-center text-center bg-white dark:bg-gray-900 border border-dashed border-gray-200 dark:border-white/10 rounded-[40px]">
+            <div className="col-span-full py-20 flex flex-col items-center justify-center text-center bg-white dark:bg-zinc-900 border border-dashed border-gray-200 dark:border-white/10 rounded-[40px]">
               <div className="p-6 bg-gray-50 dark:bg-white/5 rounded-full mb-4">
                 {missingInfoFilter !== 'all' ? (
                   <CheckCircle2 className="w-12 h-12 text-emerald-500" />
@@ -1197,22 +1197,22 @@ export const StudentsView = () => {
         {selectedStudent && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setSelectedStudent(null)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-3xl bg-white rounded-[40px] shadow-2xl overflow-hidden">
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-3xl bg-white dark:bg-zinc-900 border border-transparent dark:border-white/10 rounded-[40px] shadow-2xl overflow-hidden">
               <div className="p-8 max-h-[90vh] overflow-y-auto custom-scrollbar">
                 <div className="flex items-center justify-between mb-8">
                   <div className="flex items-center gap-4">
-                    <div className="w-20 h-20 rounded-[28px] bg-gray-100 flex items-center justify-center text-3xl font-black text-gray-400 overflow-hidden shadow-inner">
+                    <div className="w-20 h-20 rounded-[28px] bg-gray-100 dark:bg-white/10 flex items-center justify-center text-3xl font-black text-gray-400 dark:text-gray-500 overflow-hidden shadow-inner">
                       {selectedStudent.facePhoto ? <img src={selectedStudent.facePhoto} className="w-full h-full object-cover" alt="" /> : selectedStudent.name.charAt(0)}
                     </div>
                     <div>
-                      <h2 className="text-3xl font-black text-black italic uppercase tracking-tighter leading-tight">{selectedStudent.name}</h2>
+                      <h2 className="text-3xl font-black text-black dark:text-white italic uppercase tracking-tighter leading-tight">{selectedStudent.name}</h2>
                       <div className="flex flex-wrap gap-4 mt-2">
                         {(selectedStudent.modalities || ['Jiu-Jitsu']).includes('Jiu-Jitsu') && (
                           <div className="flex items-center gap-2">
                             <div className="w-3 h-3 rounded-full" style={{ backgroundColor: getBeltColor(selectedStudent.belt, belts) }} />
                             <div className="flex flex-col">
                               <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none">Jiu-Jitsu</span>
-                              <span className="text-xs font-bold text-gray-900">{normalizeBeltName(selectedStudent.belt)} • {selectedStudent.stripes} Graus</span>
+                              <span className="text-xs font-bold text-gray-900 dark:text-gray-100">{normalizeBeltName(selectedStudent.belt)} • {selectedStudent.stripes} Graus</span>
                             </div>
                           </div>
                         )}
@@ -1221,7 +1221,7 @@ export const StudentsView = () => {
                             <div className="w-3 h-3 rounded-full bg-rose-500" />
                             <div className="flex flex-col">
                               <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest leading-none">Muay Thai</span>
-                              <span className="text-xs font-bold text-gray-900">{selectedStudent.muayThaiGraduation || 'Branca'}</span>
+                              <span className="text-xs font-bold text-gray-900 dark:text-gray-100">{selectedStudent.muayThaiGraduation || 'Branca'}</span>
                             </div>
                           </div>
                         )}
@@ -1229,27 +1229,27 @@ export const StudentsView = () => {
                           <button
                             type="button"
                             onClick={() => handleRequestPhotoViaWhatsApp(selectedStudent)}
-                            className="px-3 py-1 bg-emerald-50 text-emerald-700 rounded-xl text-[10px] font-bold flex items-center gap-1.5 hover:bg-emerald-100 transition-colors border border-emerald-200/50"
+                            className="px-3 py-1 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 rounded-xl text-[10px] font-bold flex items-center gap-1.5 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors border border-emerald-200/50 dark:border-emerald-800/40"
                             title="Pedir foto pelo WhatsApp"
                           >
-                            <Camera className="w-3 h-3 text-emerald-600" />
+                            <Camera className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
                             Pedir Foto via WhatsApp
                           </button>
                         )}
                       </div>
                     </div>
                   </div>
-                  <button onClick={() => setSelectedStudent(null)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                  <button onClick={() => setSelectedStudent(null)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors text-gray-500 dark:text-gray-400">
                     <X className="w-6 h-6" />
                   </button>
                 </div>
 
-                <div className="flex gap-4 border-b border-gray-100 pb-4 mb-6">
+                <div className="flex gap-4 border-b border-gray-100 dark:border-white/10 pb-4 mb-6">
                   <button 
                     onClick={() => setActiveSubTab('info')}
                     className={cn(
                       "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                      activeSubTab === 'info' ? "bg-black text-white" : "text-gray-400 hover:bg-gray-50"
+                      activeSubTab === 'info' ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" : "text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
                     )}
                   >
                     Informações
@@ -1258,7 +1258,7 @@ export const StudentsView = () => {
                     onClick={() => setActiveSubTab('evaluations')}
                     className={cn(
                       "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                      activeSubTab === 'evaluations' ? "bg-black text-white" : "text-gray-400 hover:bg-gray-50"
+                      activeSubTab === 'evaluations' ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" : "text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
                     )}
                   >
                     Avaliações Técnicas
@@ -1267,7 +1267,7 @@ export const StudentsView = () => {
                     onClick={() => setActiveSubTab('graduations')}
                     className={cn(
                       "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                      activeSubTab === 'graduations' ? "bg-black text-white" : "text-gray-400 hover:bg-gray-50"
+                      activeSubTab === 'graduations' ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" : "text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
                     )}
                   >
                     Graduações
@@ -1276,7 +1276,7 @@ export const StudentsView = () => {
                     onClick={() => setActiveSubTab('financeiro')}
                     className={cn(
                       "px-4 py-2 rounded-xl font-bold text-sm transition-all",
-                      activeSubTab === 'financeiro' ? "bg-black text-white" : "text-gray-400 hover:bg-gray-50"
+                      activeSubTab === 'financeiro' ? "bg-black text-white dark:bg-white dark:text-black shadow-sm" : "text-gray-400 hover:bg-gray-50 dark:hover:bg-white/5"
                     )}
                   >
                     Financeiro
@@ -1304,7 +1304,7 @@ export const StudentsView = () => {
                         <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Dados de Contato e Documentos</h4>
                         <div className="space-y-3">
                           {selectedStudent.cpf && (
-                            <div className="flex items-center gap-3 text-sm text-gray-600">
+                            <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
                               <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center font-black text-[10px] text-gray-700 dark:text-gray-300">
                                 CPF
                               </div>
@@ -1312,28 +1312,28 @@ export const StudentsView = () => {
                             </div>
                           )}
                           {selectedStudent.rg && (
-                            <div className="flex items-center gap-3 text-sm text-gray-600">
+                            <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
                               <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center font-black text-[10px] text-gray-700 dark:text-gray-300">
                                 RG
                               </div>
                               <span>RG: <strong className="text-gray-900 dark:text-white font-semibold">{selectedStudent.rg}</strong></span>
                             </div>
                           )}
-                          <div className="flex items-center gap-3 text-sm text-gray-600">
-                            <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center">
+                          <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+                            <div className="w-8 h-8 rounded-lg bg-gray-50 dark:bg-white/5 flex items-center justify-center text-gray-400">
                               <Mail className="w-4 h-4" />
                             </div>
                             {selectedStudent.email || 'Não informado'}
                           </div>
-                          <div className="flex items-center gap-3 text-sm text-gray-600">
-                            <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center">
+                          <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+                            <div className="w-8 h-8 rounded-lg bg-gray-50 dark:bg-white/5 flex items-center justify-center text-gray-400">
                               <Phone className="w-4 h-4" />
                             </div>
-                            {selectedStudent.phone}
+                            {selectedStudent.phone || 'Não informado'}
                           </div>
                           {selectedStudent.messagePhone && (
-                            <div className="flex items-center gap-3 text-sm text-gray-600">
-                              <div className="w-8 h-8 rounded-lg bg-gray-50 flex items-center justify-center">
+                            <div className="flex items-center gap-3 text-sm text-gray-600 dark:text-gray-300">
+                              <div className="w-8 h-8 rounded-lg bg-gray-50 dark:bg-white/5 flex items-center justify-center text-gray-400">
                                 <MessageSquare className="w-4 h-4" />
                               </div>
                               Recados: {selectedStudent.messagePhone}
@@ -1345,19 +1345,19 @@ export const StudentsView = () => {
                       <div className="grid grid-cols-2 gap-4">
                         <div>
                           <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Escolaridade</h4>
-                          <p className="text-sm text-gray-600">{selectedStudent.education || 'Não informado'}</p>
+                          <p className="text-sm text-gray-700 dark:text-gray-200">{selectedStudent.education || 'Não informado'}</p>
                         </div>
                         {selectedStudent.occupation && (
                           <div>
                             <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Profissão</h4>
-                            <p className="text-sm text-gray-600">{selectedStudent.occupation}</p>
+                            <p className="text-sm text-gray-700 dark:text-gray-200">{selectedStudent.occupation}</p>
                           </div>
                         )}
                       </div>
 
                       <div>
-                        <h4 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2">Endereço</h4>
-                        <p className="text-sm text-gray-700">
+                        <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Endereço</h4>
+                        <p className="text-sm text-gray-700 dark:text-gray-200">
                           {selectedStudent.address || 'Não informado'}
                           {selectedStudent.number ? `, ${selectedStudent.number}` : ''}
                           {selectedStudent.cep && ` - CEP: ${selectedStudent.cep}`}
@@ -1365,13 +1365,13 @@ export const StudentsView = () => {
                       </div>
 
                       {selectedStudent.guardianName && (
-                        <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100">
+                        <div className="p-4 bg-blue-50 dark:bg-blue-950/30 rounded-2xl border border-blue-100 dark:border-blue-900/40">
                           <h4 className="text-[10px] font-bold text-blue-400 uppercase tracking-widest mb-2">Responsável</h4>
                           <div className="space-y-1">
-                            <p className="text-sm font-bold text-blue-900">{selectedStudent.guardianName}</p>
-                            <p className="text-xs text-blue-700">{selectedStudent.guardianPhone}</p>
+                            <p className="text-sm font-bold text-blue-900 dark:text-blue-200">{selectedStudent.guardianName}</p>
+                            <p className="text-xs text-blue-700 dark:text-blue-300">{selectedStudent.guardianPhone}</p>
                             {selectedStudent.guardianOccupation && (
-                              <p className="text-[10px] text-blue-600 font-medium uppercase tracking-wider">Profissão: {selectedStudent.guardianOccupation}</p>
+                              <p className="text-[10px] text-blue-600 dark:text-blue-400 font-medium uppercase tracking-wider">Profissão: {selectedStudent.guardianOccupation}</p>
                             )}
                           </div>
                         </div>
@@ -1381,9 +1381,9 @@ export const StudentsView = () => {
                     <div className="space-y-6">
                       <div>
                         <h4 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-2">Plano e Pagamento</h4>
-                        <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
-                          <p className="text-sm font-bold text-gray-900">{plans.find(p => p.id === selectedStudent.planId)?.name || 'Sem plano'}</p>
-                          <p className="text-xs text-gray-500">
+                        <div className="p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/10">
+                          <p className="text-sm font-bold text-gray-900 dark:text-white">{plans.find(p => p.id === selectedStudent.planId)?.name || 'Sem plano'}</p>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
                         Vencimento: {selectedStudent.nextPaymentDate ? (
                           selectedStudent.nextPaymentDate.seconds 
                             ? format(new Date(selectedStudent.nextPaymentDate.seconds * 1000), 'dd/MM/yyyy')
@@ -1414,7 +1414,7 @@ export const StudentsView = () => {
                             }); 
                             setIsModalOpen(true); 
                           }}
-                          className="flex-1 py-3 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-sm flex items-center justify-center gap-2"
+                          className="flex-1 py-3 bg-black dark:bg-white dark:text-black text-white font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all text-sm flex items-center justify-center gap-2 shadow-sm"
                         >
                           <Edit2 className="w-4 h-4" />
                           Editar Cadastro
@@ -1425,10 +1425,10 @@ export const StudentsView = () => {
                 ) : activeSubTab === 'evaluations' ? (
                   <div className="space-y-6">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-bold text-gray-900">Histórico de Avaliações</h4>
+                      <h4 className="text-lg font-bold text-gray-900 dark:text-white">Histórico de Avaliações</h4>
                       <button 
                         onClick={() => setIsEvaluationModalOpen(true)}
-                        className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-xs flex items-center gap-2"
+                        className="px-4 py-2 bg-black dark:bg-white dark:text-black text-white font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all text-xs flex items-center gap-2 shadow-sm"
                       >
                         <Plus className="w-4 h-4" />
                         Nova Observação
@@ -1437,12 +1437,12 @@ export const StudentsView = () => {
 
                     <div className="space-y-4 max-h-[400px] overflow-y-auto pr-2">
                       {studentEvaluations.length > 0 ? studentEvaluations.map(eval_ => (
-                        <div key={`eval-${eval_.id}`} className="p-4 bg-gray-50 rounded-2xl border border-gray-100 relative group">
+                        <div key={`eval-${eval_.id}`} className="p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/10 relative group">
                           <div className="flex items-center justify-between mb-2">
                             <span className={cn(
                               "px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-widest",
-                              eval_.type === 'Technical' ? "bg-blue-100 text-blue-600" : 
-                              eval_.type === 'Behavioral' ? "bg-purple-100 text-purple-600" : "bg-gray-200 text-gray-600"
+                              eval_.type === 'Technical' ? "bg-blue-100 dark:bg-blue-950/40 text-blue-600 dark:text-blue-300" : 
+                              eval_.type === 'Behavioral' ? "bg-purple-100 dark:bg-purple-950/40 text-purple-600 dark:text-purple-300" : "bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-gray-300"
                             )}>
                               {eval_.type}
                             </span>
@@ -1451,7 +1451,7 @@ export const StudentsView = () => {
                                (eval_.date instanceof Date ? format(eval_.date, 'dd/MM/yyyy HH:mm') : 'N/A')}
                             </span>
                           </div>
-                          <p className="text-sm text-gray-700 leading-relaxed">{eval_.note}</p>
+                          <p className="text-sm text-gray-700 dark:text-gray-200 leading-relaxed">{eval_.note}</p>
                           <p className="mt-2 text-[10px] text-gray-400 font-bold italic">— Prof. {eval_.professorName}</p>
                           
                           {isAdmin && (
@@ -1469,17 +1469,17 @@ export const StudentsView = () => {
                           )}
                         </div>
                       )) : (
-                        <div className="text-center py-12 bg-gray-50 rounded-[32px] border border-dashed border-gray-200">
-                          <MessageSquare className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        <div className="text-center py-12 bg-gray-50 dark:bg-white/5 rounded-[32px] border border-dashed border-gray-200 dark:border-white/10">
+                          <MessageSquare className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
                           <p className="text-sm text-gray-400 italic">Nenhuma observação técnica registrada.</p>
                         </div>
                       )}
                     </div>
                   </div>
-                ) : (
+                ) : activeSubTab === 'graduations' ? (
                   <div className="space-y-6">
                     <div className="flex items-center justify-between">
-                      <h4 className="text-lg font-bold text-gray-900">Linha do Tempo de Graduação</h4>
+                      <h4 className="text-lg font-bold text-gray-900 dark:text-white">Linha do Tempo de Graduação</h4>
                       <button 
                         onClick={() => {
                           setGraduationData({
@@ -1490,24 +1490,24 @@ export const StudentsView = () => {
                           });
                           setIsGraduationModalOpen(true);
                         }}
-                        className="px-4 py-2 bg-black text-white font-bold rounded-xl hover:bg-gray-800 transition-all text-xs flex items-center gap-2"
+                        className="px-4 py-2 bg-black dark:bg-white dark:text-black text-white font-bold rounded-xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all text-xs flex items-center gap-2 shadow-sm"
                       >
                         <Award className="w-4 h-4" />
                         Nova Graduação
                       </button>
                     </div>
 
-                    <div className="relative space-y-6 before:absolute before:inset-y-0 before:left-4 before:w-0.5 before:bg-gray-100 pb-4">
+                    <div className="relative space-y-6 before:absolute before:inset-y-0 before:left-4 before:w-0.5 before:bg-gray-100 dark:before:bg-white/10 pb-4">
                       {studentGraduations.length > 0 ? studentGraduations.map((grad, idx) => (
                         <div key={`grad-${grad.id}`} className="relative pl-12 group">
                           <div className={cn(
-                            "absolute left-2.5 top-1.5 w-3 h-3 rounded-full border-2 border-white shadow-sm z-10 transition-transform group-hover:scale-125",
-                            idx === 0 ? "bg-black" : "bg-gray-300"
+                            "absolute left-2.5 top-1.5 w-3 h-3 rounded-full border-2 border-white dark:border-zinc-900 shadow-sm z-10 transition-transform group-hover:scale-125",
+                            idx === 0 ? "bg-black dark:bg-white" : "bg-gray-300 dark:bg-zinc-700"
                           )} />
-                          <div className="p-5 bg-gray-50 rounded-2xl border border-gray-100 space-y-2 transition-all group-hover:bg-white group-hover:shadow-xl group-hover:shadow-black/5">
+                          <div className="p-5 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/10 space-y-2 transition-all group-hover:bg-white dark:group-hover:bg-zinc-800/80 group-hover:shadow-xl group-hover:shadow-black/5">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-black text-black uppercase italic tracking-tighter">{grad.belt}</span>
+                                <span className="text-sm font-black text-black dark:text-white uppercase italic tracking-tighter">{grad.belt}</span>
                                 <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">• {grad.stripes} Graus</span>
                               </div>
                               <span className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">
@@ -1515,32 +1515,30 @@ export const StudentsView = () => {
                                  (grad.date ? format(new Date(grad.date), 'dd MMM yyyy', { locale: ptBR }) : 'N/A')}
                               </span>
                             </div>
-                            {grad.notes && <p className="text-xs text-gray-600 italic leading-relaxed">"{grad.notes}"</p>}
+                            {grad.notes && <p className="text-xs text-gray-600 dark:text-gray-300 italic leading-relaxed">"{grad.notes}"</p>}
                             <p className="text-[9px] text-gray-400 font-bold uppercase tracking-tighter">— Prof. {grad.instructorName}</p>
                           </div>
                         </div>
                       )) : (
-                        <div className="text-center py-12 bg-gray-50 rounded-[32px] border border-dashed border-gray-200 ml-12">
-                          <Award className="w-8 h-8 text-gray-300 mx-auto mb-2" />
+                        <div className="text-center py-12 bg-gray-50 dark:bg-white/5 rounded-[32px] border border-dashed border-gray-200 dark:border-white/10 ml-12">
+                          <Award className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
                           <p className="text-sm text-gray-400 italic">Nenhum histórico de graduação registrado.</p>
                         </div>
                       )}
                     </div>
                   </div>
-                )}
-
-                {activeSubTab === 'financeiro' && (
+                ) : (
                   <div className="space-y-6">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <div className="p-5 bg-emerald-100 rounded-[28px] border border-emerald-200">
-                        <p className="text-[10px] font-black text-emerald-800 uppercase tracking-widest mb-1">Pagamentos Realizados</p>
-                        <p className="text-2xl font-black text-emerald-900 italic tracking-tighter">
+                      <div className="p-5 bg-emerald-100 dark:bg-emerald-950/40 rounded-[28px] border border-emerald-200 dark:border-emerald-800/30">
+                        <p className="text-[10px] font-black text-emerald-800 dark:text-emerald-300 uppercase tracking-widest mb-1">Pagamentos Realizados</p>
+                        <p className="text-2xl font-black text-emerald-900 dark:text-emerald-200 italic tracking-tighter">
                           {formatCurrency(payments.filter(p => p.studentId === selectedStudent.id && (p.status === 'Paid' || p.status === 'paid')).reduce((acc, curr) => acc + Number(curr.amount), 0))}
                         </p>
                       </div>
-                      <div className="p-5 bg-rose-100 rounded-[28px] border border-rose-200">
-                        <p className="text-[10px] font-black text-rose-800 uppercase tracking-widest mb-1">Pendências/Atrasos</p>
-                        <p className="text-2xl font-black text-rose-900 italic tracking-tighter">
+                      <div className="p-5 bg-rose-100 dark:bg-rose-950/40 rounded-[28px] border border-rose-200 dark:border-rose-800/30">
+                        <p className="text-[10px] font-black text-rose-800 dark:text-rose-300 uppercase tracking-widest mb-1">Pendências/Atrasos</p>
+                        <p className="text-2xl font-black text-rose-900 dark:text-rose-200 italic tracking-tighter">
                           {formatCurrency(
                             payments.filter(p => p.studentId === selectedStudent.id && (p.status === 'Pending' || p.status === 'pending')).reduce((acc, curr) => acc + Number(curr.amount), 0) +
                             installments.filter(i => i.studentId === selectedStudent.id && i.status === 'pending').reduce((acc, curr) => acc + Number(curr.amount), 0)
@@ -1550,28 +1548,28 @@ export const StudentsView = () => {
                     </div>
 
                     <div className="space-y-4">
-                      <h4 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-2">Histórico de Mensalidades</h4>
-                      <div className="space-y-2 text-gray-700">
+                      <h4 className="text-[10px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest px-2">Histórico de Mensalidades</h4>
+                      <div className="space-y-2 text-gray-700 dark:text-gray-200">
                         {payments.filter(p => p.studentId === selectedStudent.id).length > 0 ? (
                           payments
                             .filter(p => p.studentId === selectedStudent.id)
                             .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0))
                             .map(pay => (
-                              <div key={`payment-${pay.id}`} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100 font-medium">
+                              <div key={`payment-${pay.id}`} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/10 font-medium">
                                 <div className="flex items-center gap-3">
-                                  <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-gray-500 shadow-sm">
+                                  <div className="w-8 h-8 rounded-lg bg-white dark:bg-white/10 flex items-center justify-center text-gray-500 dark:text-gray-300 shadow-sm">
                                     <CreditCard className="w-4 h-4" />
                                   </div>
                                   <div>
-                                    <p className="text-sm font-bold text-gray-900">{pay.period}</p>
-                                    <p className="text-[10px] text-gray-500 font-bold uppercase">{pay.planName || 'Plano Personalizado'} • {pay.method}</p>
+                                    <p className="text-sm font-bold text-gray-900 dark:text-white">{pay.period}</p>
+                                    <p className="text-[10px] text-gray-500 dark:text-gray-400 font-bold uppercase">{pay.planName || 'Plano Personalizado'} • {pay.method}</p>
                                   </div>
                                 </div>
                                 <div className="text-right">
-                                  <p className="text-sm font-black text-gray-900">{formatCurrency(pay.amount)}</p>
+                                  <p className="text-sm font-black text-gray-900 dark:text-white">{formatCurrency(pay.amount)}</p>
                                   <span className={cn(
                                     "text-[9px] font-black uppercase tracking-tighter px-2 py-0.5 rounded-full",
-                                    (pay.status === 'Paid' || pay.status === 'paid') ? "bg-emerald-100 text-emerald-600" : "bg-rose-100 text-rose-600"
+                                    (pay.status === 'Paid' || pay.status === 'paid') ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300" : "bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300"
                                   )}>
                                     {(pay.status === 'Paid' || pay.status === 'paid') ? 'Pago' : 'Pendente'}
                                   </span>
@@ -1594,24 +1592,24 @@ export const StudentsView = () => {
                             .map(inst => {
                               const isOverdue = inst.status === 'pending' && inst.dueDate?.seconds && new Date(inst.dueDate.seconds * 1000) < new Date();
                               return (
-                                <div key={`installment-${inst.id}`} className="flex items-center justify-between p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                <div key={`installment-${inst.id}`} className="flex items-center justify-between p-4 bg-gray-50 dark:bg-white/5 rounded-2xl border border-gray-100 dark:border-white/10">
                                   <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded-lg bg-white flex items-center justify-center text-gray-400 shadow-sm">
+                                    <div className="w-8 h-8 rounded-lg bg-white dark:bg-white/10 flex items-center justify-center text-gray-400 dark:text-gray-300 shadow-sm">
                                       <ShoppingCart className="w-4 h-4" />
                                     </div>
                                     <div>
-                                      <p className="text-sm font-bold text-gray-900">{inst.productName}</p>
+                                      <p className="text-sm font-bold text-gray-900 dark:text-white">{inst.productName}</p>
                                       <p className="text-[10px] text-gray-400 font-bold uppercase">
                                         Vencimento: {inst.dueDate?.seconds ? format(new Date(inst.dueDate.seconds * 1000), 'dd/MM/yyyy') : 'N/A'} • {inst.installmentNumber}/{inst.totalInstallments}
                                       </p>
                                     </div>
                                   </div>
                                   <div className="text-right">
-                                    <p className="text-sm font-black text-gray-900">{formatCurrency(inst.amount)}</p>
+                                    <p className="text-sm font-black text-gray-900 dark:text-white">{formatCurrency(inst.amount)}</p>
                                     <span className={cn(
                                       "text-[9px] font-black uppercase tracking-tighter px-2 py-0.5 rounded-full",
-                                      inst.status === 'paid' ? "bg-emerald-100 text-emerald-600" : 
-                                      isOverdue ? "bg-rose-100 text-rose-600" : "bg-amber-100 text-amber-600"
+                                      inst.status === 'paid' ? "bg-emerald-100 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-300" : 
+                                      isOverdue ? "bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300" : "bg-amber-100 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300"
                                     )}>
                                       {inst.status === 'paid' ? 'Pago' : isOverdue ? 'Atrasado' : 'Pendente'}
                                     </span>
@@ -1637,14 +1635,14 @@ export const StudentsView = () => {
         {isGraduationModalOpen && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsGraduationModalOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-md bg-white rounded-[40px] shadow-2xl overflow-hidden">
+            <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: 20 }} className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-transparent dark:border-white/10 rounded-[40px] shadow-2xl overflow-hidden">
               <div className="p-8">
                 <div className="flex items-center justify-between mb-8">
                   <div>
-                    <h2 className="text-2xl font-black text-black italic uppercase tracking-tighter">Registrar Graduação</h2>
-                    <p className="text-gray-500 font-medium">Atualize a faixa e o grau do aluno.</p>
+                    <h2 className="text-2xl font-black text-black dark:text-white italic uppercase tracking-tighter">Registrar Graduação</h2>
+                    <p className="text-gray-500 dark:text-gray-400 font-medium">Atualize a faixa e o grau do aluno.</p>
                   </div>
-                  <button onClick={() => setIsGraduationModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                  <button onClick={() => setIsGraduationModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors text-gray-500 dark:text-gray-400">
                     <X className="w-6 h-6" />
                   </button>
                 </div>
@@ -1655,7 +1653,7 @@ export const StudentsView = () => {
                       <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Nova Faixa</label>
                       <select 
                         required
-                        className="w-full px-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-gray-200 outline-none transition-all text-sm font-bold"
+                        className="w-full px-4 py-3 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-sm font-bold text-gray-900 dark:text-white"
                         value={graduationData.belt}
                         onChange={(e) => setGraduationData({ ...graduationData, belt: e.target.value })}
                       >
@@ -1675,7 +1673,7 @@ export const StudentsView = () => {
                             return false;
                           })
                           .map((b: any, index: number) => (
-                            <option key={`grad-belt-${b.id}-${index}`} value={b.name}>{normalizeBeltName(b.name)}</option>
+                            <option key={`grad-belt-${b.id}-${index}`} value={b.name} className="dark:bg-zinc-900">{normalizeBeltName(b.name)}</option>
                           ))
                         }
                       </select>
@@ -1687,7 +1685,7 @@ export const StudentsView = () => {
                         type="number"
                         min="0"
                         max="4"
-                        className="w-full px-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-gray-200 outline-none transition-all text-sm font-bold"
+                        className="w-full px-4 py-3 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-sm font-bold text-gray-900 dark:text-white"
                         value={graduationData.stripes}
                         onChange={(e) => setGraduationData({ ...graduationData, stripes: parseInt(e.target.value) })}
                       />
@@ -1699,7 +1697,7 @@ export const StudentsView = () => {
                     <input 
                       required
                       type="date"
-                      className="w-full px-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-gray-200 outline-none transition-all text-sm font-bold"
+                      className="w-full px-4 py-3 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-sm font-bold text-gray-900 dark:text-white"
                       value={graduationData.date}
                       onChange={(e) => setGraduationData({ ...graduationData, date: e.target.value })}
                     />
@@ -1708,7 +1706,7 @@ export const StudentsView = () => {
                   <div className="space-y-2">
                     <label className="text-[10px] font-black uppercase tracking-widest text-gray-400 ml-2">Observações / Notas</label>
                     <textarea 
-                      className="w-full px-4 py-3 bg-gray-50 border-none rounded-xl focus:ring-2 focus:ring-gray-200 outline-none transition-all text-sm min-h-[100px] resize-none"
+                      className="w-full px-4 py-3 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-sm min-h-[100px] resize-none text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                       placeholder="Ex: Ótima performance no exame..."
                       value={graduationData.notes}
                       onChange={(e) => setGraduationData({ ...graduationData, notes: e.target.value })}
@@ -1717,7 +1715,7 @@ export const StudentsView = () => {
 
                   <button 
                     type="submit"
-                    className="w-full py-4 bg-black text-white font-bold rounded-2xl hover:bg-gray-800 transition-all shadow-lg active:scale-95"
+                    className="w-full py-4 bg-black dark:bg-white dark:text-black text-white font-bold rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all shadow-lg active:scale-95"
                   >
                     Confirmar Promoção
                   </button>
@@ -1743,17 +1741,17 @@ export const StudentsView = () => {
               initial={{ opacity: 0, scale: 0.95, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 20 }}
-              className="relative w-full max-w-2xl bg-white rounded-[40px] shadow-2xl overflow-hidden"
+              className="relative w-full max-w-2xl bg-white dark:bg-zinc-900 border border-transparent dark:border-white/10 rounded-[40px] shadow-2xl overflow-hidden"
             >
               <div className="p-6 sm:p-8 max-h-[90vh] overflow-y-auto custom-scrollbar">
                 <div className="flex items-center justify-between mb-8">
                   <div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-black italic uppercase tracking-tighter">
+                    <h2 className="text-2xl sm:text-3xl font-black text-black dark:text-white italic uppercase tracking-tighter">
                       {editingStudent ? 'Editar Aluno' : 'Novo Aluno'}
                     </h2>
-                    <p className="text-gray-500 font-medium">Preencha os dados do membro.</p>
+                    <p className="text-gray-500 dark:text-gray-400 font-medium">Preencha os dados do membro.</p>
                   </div>
-                  <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                  <button onClick={() => setIsModalOpen(false)} className="p-2 hover:bg-gray-100 dark:hover:bg-white/10 rounded-full transition-colors text-gray-500 dark:text-gray-400">
                     <X className="w-6 h-6" />
                   </button>
                 </div>
@@ -1766,7 +1764,7 @@ export const StudentsView = () => {
                         type="text" 
                         required
                         placeholder="Ex: João da Silva"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                       />
@@ -1776,7 +1774,7 @@ export const StudentsView = () => {
                         <label className="text-xs font-black uppercase tracking-widest text-gray-400">
                           Documento ({docType})
                         </label>
-                        <div className="flex items-center bg-gray-100 dark:bg-gray-800 p-0.5 rounded-lg text-[10px] font-black uppercase">
+                        <div className="flex items-center bg-gray-100 dark:bg-zinc-800 p-0.5 rounded-lg text-[10px] font-black uppercase">
                           <button
                             type="button"
                             onClick={() => {
@@ -1789,7 +1787,7 @@ export const StudentsView = () => {
                               "px-2.5 py-1 rounded-md transition-all cursor-pointer",
                               docType === 'CPF'
                                 ? "bg-black text-white shadow-sm dark:bg-white dark:text-black font-black"
-                                : "text-gray-500 hover:text-black dark:hover:text-white"
+                                : "text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white"
                             )}
                           >
                             CPF
@@ -1806,7 +1804,7 @@ export const StudentsView = () => {
                               "px-2.5 py-1 rounded-md transition-all cursor-pointer",
                               docType === 'RG'
                                 ? "bg-black text-white shadow-sm dark:bg-white dark:text-black font-black"
-                                : "text-gray-500 hover:text-black dark:hover:text-white"
+                                : "text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-white"
                             )}
                           >
                             RG
@@ -1817,7 +1815,7 @@ export const StudentsView = () => {
                         type="text" 
                         placeholder={docType === 'CPF' ? "000.000.000-00" : "Digite o RG"}
                         maxLength={docType === 'CPF' ? 14 : 20}
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={docType === 'CPF' ? formData.cpf : formData.rg}
                         onChange={(e) => {
                           const val = e.target.value;
@@ -1833,7 +1831,7 @@ export const StudentsView = () => {
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Email (Opcional)</label>
                       <input 
                         type="email" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.email}
                         onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       />
@@ -1843,7 +1841,7 @@ export const StudentsView = () => {
                        <input 
                         type="text" 
                         placeholder="Ex: 000123456"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.gympassId}
                         onChange={(e) => setFormData({ ...formData, gympassId: e.target.value })}
                       />
@@ -1852,7 +1850,7 @@ export const StudentsView = () => {
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Telefone</label>
                       <input 
                         type="text" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: maskPhone(e.target.value) })}
                       />
@@ -1861,7 +1859,7 @@ export const StudentsView = () => {
                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Telefone de Recados</label>
                        <input 
                         type="text" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                         value={formData.messagePhone}
                         onChange={(e) => setFormData({ ...formData, messagePhone: maskPhone(e.target.value) })}
                       />
@@ -1871,7 +1869,7 @@ export const StudentsView = () => {
                       <input 
                         type="text" 
                         placeholder="00000-000"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.cep}
                         onChange={(e) => {
                           const val = maskCEP(e.target.value);
@@ -1884,72 +1882,72 @@ export const StudentsView = () => {
                       />
                     </div>
                     <div className="md:col-span-1 space-y-2">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Rua / Logradouro</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Rua / Logradouro</label>
                       <input 
                         type="text" 
                         placeholder="Ex: Rua das Flores"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.address}
                         onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                       />
                     </div>
                     <div className="md:col-span-1 space-y-2">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Número</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Número</label>
                       <input 
                         type="text" 
                         placeholder="Ex: 123"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={(formData as any).number || ''}
                         onChange={(e) => setFormData({ ...formData, number: e.target.value } as any)}
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Escolaridade</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Escolaridade</label>
                       <select 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all appearance-none font-semibold text-gray-900 dark:text-white"
                         value={formData.education}
                         onChange={(e) => setFormData({ ...formData, education: e.target.value })}
                       >
-                        <option value="">Selecione</option>
-                        <option value="Ensino Fundamental Incompleto">Ensino Fundamental Incompleto</option>
-                        <option value="Ensino Fundamental Completo">Ensino Fundamental Completo</option>
-                        <option value="Ensino Médio Incompleto">Ensino Médio Incompleto</option>
-                        <option value="Ensino Médio Completo">Ensino Médio Completo</option>
-                        <option value="Ensino Superior Incompleto">Ensino Superior Incompleto</option>
-                        <option value="Ensino Superior Completo">Ensino Superior Completo</option>
-                        <option value="Pós-graduação">Pós-graduação</option>
+                        <option value="" className="dark:bg-zinc-900">Selecione</option>
+                        <option value="Ensino Fundamental Incompleto" className="dark:bg-zinc-900">Ensino Fundamental Incompleto</option>
+                        <option value="Ensino Fundamental Completo" className="dark:bg-zinc-900">Ensino Fundamental Completo</option>
+                        <option value="Ensino Médio Incompleto" className="dark:bg-zinc-900">Ensino Médio Incompleto</option>
+                        <option value="Ensino Médio Completo" className="dark:bg-zinc-900">Ensino Médio Completo</option>
+                        <option value="Ensino Superior Incompleto" className="dark:bg-zinc-900">Ensino Superior Incompleto</option>
+                        <option value="Ensino Superior Completo" className="dark:bg-zinc-900">Ensino Superior Completo</option>
+                        <option value="Pós-graduação" className="dark:bg-zinc-900">Pós-graduação</option>
                       </select>
                     </div>
                     {!isMinor && (
                       <div className="space-y-2">
-                        <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Profissão (Opcional)</label>
+                        <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Profissão (Opcional)</label>
                         <input 
                           type="text" 
-                          className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                          className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white"
                           value={formData.occupation}
                           onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
                         />
                       </div>
                     )}
                     <div className="space-y-2">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Categoria</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Categoria</label>
                       <select 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none font-semibold text-gray-900"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all appearance-none font-semibold text-gray-900 dark:text-white"
                         value={formData.category}
                         onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                       >
                         {availableCategoryOptions.map(cat => (
-                          <option key={cat} value={cat}>
+                          <option key={cat} value={cat} className="dark:bg-zinc-900">
                             {cat}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className="space-y-2">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Data de Nascimento</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Data de Nascimento</label>
                       <input 
                         type="date" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all font-semibold"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all font-semibold text-gray-900 dark:text-white"
                         value={formData.birthDate}
                         onChange={(e) => {
                           const dateVal = e.target.value;
@@ -1975,7 +1973,7 @@ export const StudentsView = () => {
                       />
                     </div>
                     <div className="md:col-span-2 space-y-4">
-                      <label className="text-xs font-black uppercase tracking-widest text-gray-500 ml-2">Modalidades Pratícadas</label>
+                      <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Modalidades Praticadas</label>
                       <div className="flex flex-wrap gap-3">
                         {['Jiu-Jitsu', 'Muay Thai'].map(mod => {
                           const isSelected = (formData.modalities || []).includes(mod);
@@ -1994,8 +1992,8 @@ export const StudentsView = () => {
                               className={cn(
                                 "px-6 py-3 rounded-2xl text-sm font-bold transition-all border-2",
                                 isSelected 
-                                  ? "bg-black text-white border-black shadow-lg" 
-                                  : "bg-white text-gray-400 border-gray-100 hover:border-gray-200"
+                                  ? "bg-black text-white border-black shadow-lg dark:bg-white dark:text-black dark:border-white" 
+                                  : "bg-white dark:bg-white/5 text-gray-400 border-gray-100 dark:border-white/10 hover:border-gray-200 dark:hover:border-white/20"
                               )}
                             >
                               {mod}
@@ -2010,7 +2008,7 @@ export const StudentsView = () => {
                         <div className="space-y-2">
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Faixa Jiu-Jitsu</label>
                           <select 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all appearance-none text-gray-900 dark:text-white"
                             value={formData.belt}
                             onChange={(e) => setFormData({ ...formData, belt: e.target.value })}
                           >
@@ -2030,7 +2028,7 @@ export const StudentsView = () => {
                             return false;
                           })
                           .map((b: any, index: number) => (
-                            <option key={`form-belt-${b.id}-${index}`} value={b.name}>{normalizeBeltName(b.name)}</option>
+                            <option key={`form-belt-${b.id}-${index}`} value={b.name} className="dark:bg-zinc-900">{normalizeBeltName(b.name)}</option>
                           ))
                         }
                           </select>
@@ -2040,7 +2038,7 @@ export const StudentsView = () => {
                           <input 
                             type="number" 
                             min="0" max="4"
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.stripes}
                             onChange={(e) => setFormData({ ...formData, stripes: parseInt(e.target.value) })}
                           />
@@ -2052,12 +2050,12 @@ export const StudentsView = () => {
                       <div className="space-y-2 md:col-span-2">
                         <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Graduação Muay Thai (Kruang)</label>
                         <select 
-                          className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none"
+                          className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all appearance-none text-gray-900 dark:text-white"
                           value={formData.muayThaiGraduation}
                           onChange={(e) => setFormData({ ...formData, muayThaiGraduation: e.target.value })}
                         >
                           {muayThaiGraduations.map(g => (
-                            <option key={g} value={g}>{g}</option>
+                            <option key={g} value={g} className="dark:bg-zinc-900">{g}</option>
                           ))}
                         </select>
                       </div>
@@ -2065,13 +2063,13 @@ export const StudentsView = () => {
                     <div className="space-y-2">
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Plano</label>
                       <select 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all appearance-none"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all appearance-none text-gray-900 dark:text-white"
                         value={formData.planId}
                         onChange={(e) => setFormData({ ...formData, planId: e.target.value })}
                       >
-                        <option value="">Selecione um plano</option>
+                        <option value="" className="dark:bg-zinc-900">Selecione um plano</option>
                         {plans.map(p => (
-                          <option key={`plan-${p.id}`} value={p.id}>{p.name} - {formatCurrency(p.price)}</option>
+                          <option key={`plan-${p.id}`} value={p.id} className="dark:bg-zinc-900">{p.name} - {formatCurrency(p.price)}</option>
                         ))}
                       </select>
                     </div>
@@ -2079,7 +2077,7 @@ export const StudentsView = () => {
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Mensalidade (R$)</label>
                       <input 
                         type="number" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                         value={formData.monthlyFee}
                         onChange={(e) => setFormData({ ...formData, monthlyFee: parseFloat(e.target.value) })}
                       />
@@ -2088,7 +2086,7 @@ export const StudentsView = () => {
                       <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Data do Próximo Vencimento</label>
                       <input 
                         type="date" 
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                         value={formData.nextPaymentDate}
                         onChange={(e) => setFormData({ ...formData, nextPaymentDate: e.target.value })}
                       />
@@ -2099,7 +2097,7 @@ export const StudentsView = () => {
                       <input 
                         type="text" 
                         placeholder="Ex: Autismo, TDAH, Condição física, etc. (Deixe em branco se não houver)"
-                        className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                        className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                         value={formData.disability}
                         onChange={(e) => setFormData({ ...formData, disability: e.target.value })}
                       />
@@ -2109,17 +2107,17 @@ export const StudentsView = () => {
                       <motion.div 
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
-                        className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-gray-100"
+                        className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-gray-100 dark:border-white/10"
                       >
                         <div className="md:col-span-2">
-                          <h3 className="text-sm font-black text-black uppercase tracking-widest mb-2">Dados do Responsável</h3>
+                          <h3 className="text-sm font-black text-black dark:text-white uppercase tracking-widest mb-2">Dados do Responsável</h3>
                           <p className="text-xs text-gray-400 font-medium">Obrigatório para alunos menores de 18 anos.</p>
                         </div>
                         <div className="space-y-2">
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Nome do Responsável (Opcional)</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.guardianName}
                             onChange={(e) => setFormData({ ...formData, guardianName: e.target.value })}
                           />
@@ -2128,7 +2126,7 @@ export const StudentsView = () => {
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Documento (CPF/RG) (Opcional)</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.guardianDoc}
                             onChange={(e) => setFormData({ ...formData, guardianDoc: e.target.value })}
                           />
@@ -2137,7 +2135,7 @@ export const StudentsView = () => {
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Email do Responsável (Opcional)</label>
                           <input 
                             type="email" 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.guardianEmail}
                             onChange={(e) => setFormData({ ...formData, guardianEmail: e.target.value })}
                           />
@@ -2146,7 +2144,7 @@ export const StudentsView = () => {
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Telefone do Responsável (Opcional)</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.guardianPhone}
                             onChange={(e) => setFormData({ ...formData, guardianPhone: maskPhone(e.target.value) })}
                           />
@@ -2155,7 +2153,7 @@ export const StudentsView = () => {
                           <label className="text-xs font-black uppercase tracking-widest text-gray-400 ml-2">Profissão do Responsável (Opcional)</label>
                           <input 
                             type="text" 
-                            className="w-full px-6 py-4 bg-gray-50 border-none rounded-2xl focus:ring-2 focus:ring-gray-200 outline-none transition-all"
+                            className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl focus:ring-2 focus:ring-gray-200 dark:focus:ring-white/20 outline-none transition-all text-gray-900 dark:text-white"
                             value={formData.guardianOccupation}
                             onChange={(e) => setFormData({ ...formData, guardianOccupation: e.target.value })}
                           />
@@ -2172,7 +2170,7 @@ export const StudentsView = () => {
                           <button
                             type="button"
                             onClick={handleRequestPhotoFromForm}
-                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300 px-3 py-1.5 rounded-xl hover:bg-emerald-100 transition-colors border border-emerald-200/50"
+                            className="text-xs font-bold text-emerald-600 hover:text-emerald-700 flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300 px-3 py-1.5 rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-colors border border-emerald-200/50 dark:border-emerald-800/40"
                             title="Enviar mensagem no WhatsApp do aluno pedindo uma foto de rosto"
                           >
                             <MessageSquare className="w-3.5 h-3.5" />
@@ -2221,7 +2219,7 @@ export const StudentsView = () => {
                               <button 
                                 type="button"
                                 onClick={stopCamera}
-                                className="px-6 py-2 bg-gray-200 text-gray-600 font-bold rounded-xl hover:bg-gray-300 transition-all text-xs"
+                                className="px-6 py-2 bg-gray-200 dark:bg-zinc-800 text-gray-600 dark:text-gray-300 font-bold rounded-xl hover:bg-gray-300 dark:hover:bg-zinc-700 transition-all text-xs"
                               >
                                 Cancelar
                               </button>
@@ -2251,7 +2249,7 @@ export const StudentsView = () => {
                                   <button 
                                     type="button"
                                     onClick={handleCaptureFace}
-                                    className="px-4 py-2 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 font-bold text-xs rounded-xl hover:bg-gray-200 transition-colors flex items-center gap-1.5"
+                                    className="px-4 py-2 bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-200 font-bold text-xs rounded-xl hover:bg-gray-200 dark:hover:bg-white/20 transition-colors flex items-center gap-1.5"
                                   >
                                     <Camera className="w-3.5 h-3.5" />
                                     Usar Câmera
@@ -2262,7 +2260,7 @@ export const StudentsView = () => {
                                       setFormData(prev => ({ ...prev, facePhoto: null, faceDescriptor: null }));
                                       toast.success("Foto removida.");
                                     }}
-                                    className="px-4 py-2 bg-rose-50 text-rose-600 font-bold text-xs rounded-xl hover:bg-rose-100 transition-colors flex items-center gap-1.5"
+                                    className="px-4 py-2 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-bold text-xs rounded-xl hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors flex items-center gap-1.5 border border-rose-200/50 dark:border-rose-800/40"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                     Remover
@@ -2276,7 +2274,7 @@ export const StudentsView = () => {
                                 </div>
                                 <div className="text-center space-y-1">
                                   <h4 className="text-sm font-bold text-gray-900 dark:text-white">Adicionar Foto do Aluno</h4>
-                                  <p className="text-xs text-gray-500 font-medium">
+                                  <p className="text-xs text-gray-500 dark:text-gray-400 font-medium">
                                     Faça o upload de uma foto da galeria/computador, tire uma foto pela webcam ou peça a foto ao aluno no WhatsApp.
                                   </p>
                                 </div>
@@ -2305,7 +2303,7 @@ export const StudentsView = () => {
                                   <button
                                     type="button"
                                     onClick={handleRequestPhotoFromForm}
-                                    className="w-full py-2.5 px-4 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold text-xs rounded-2xl hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 border border-emerald-200/50"
+                                    className="w-full py-2.5 px-4 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-bold text-xs rounded-2xl hover:bg-emerald-100 dark:hover:bg-emerald-900/40 transition-all flex items-center justify-center gap-2 border border-emerald-200/50 dark:border-emerald-800/40"
                                   >
                                     <MessageSquare className="w-4 h-4 text-emerald-600" />
                                     Pedir Foto ao Aluno via WhatsApp
@@ -2326,7 +2324,7 @@ export const StudentsView = () => {
                   <div className="pt-6">
                     <button 
                       type="submit"
-                      className="w-full py-5 bg-black text-white font-black text-lg rounded-2xl hover:bg-gray-800 transition-all shadow-xl active:scale-95 uppercase italic tracking-tighter"
+                      className="w-full py-5 bg-black text-white dark:bg-white dark:text-black font-black text-lg rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all shadow-xl active:scale-95 uppercase italic tracking-tighter"
                     >
                       {editingStudent ? 'Salvar Alterações' : 'Cadastrar Aluno'}
                     </button>
@@ -2342,19 +2340,19 @@ export const StudentsView = () => {
         {isEvaluationModalOpen && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setIsEvaluationModalOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white rounded-[40px] shadow-2xl overflow-hidden p-8">
-              <h2 className="text-2xl font-black text-black italic uppercase tracking-tighter mb-6">Nova Observação</h2>
+            <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.95 }} className="relative w-full max-w-md bg-white dark:bg-zinc-900 border border-transparent dark:border-white/10 rounded-[40px] shadow-2xl overflow-hidden p-8">
+              <h2 className="text-2xl font-black text-black dark:text-white italic uppercase tracking-tighter mb-6">Nova Observação</h2>
               <form onSubmit={handleSaveEvaluation} className="space-y-4">
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-gray-400 ml-2">Tipo de Nota</label>
                   <select 
-                    className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none appearance-none"
+                    className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl outline-none appearance-none text-gray-900 dark:text-white"
                     value={evaluationType}
                     onChange={(e) => setEvaluationType(e.target.value)}
                   >
-                    <option value="Technical">Técnica (Jiu-Jitsu)</option>
-                    <option value="Behavioral">Comportamental</option>
-                    <option value="General">Geral</option>
+                    <option value="Technical" className="dark:bg-zinc-900">Técnica (Jiu-Jitsu)</option>
+                    <option value="Behavioral" className="dark:bg-zinc-900">Comportamental</option>
+                    <option value="General" className="dark:bg-zinc-900">Geral</option>
                   </select>
                 </div>
                 <div className="space-y-2">
@@ -2363,12 +2361,12 @@ export const StudentsView = () => {
                     required
                     rows={4}
                     placeholder="Descreva o desempenho ou comportamento do aluno..."
-                    className="w-full px-6 py-4 bg-gray-50 rounded-2xl outline-none resize-none"
+                    className="w-full px-6 py-4 bg-gray-50 dark:bg-white/5 border border-transparent dark:border-white/10 rounded-2xl outline-none resize-none text-gray-900 dark:text-white placeholder:text-gray-400 dark:placeholder:text-gray-600"
                     value={evaluationNote}
                     onChange={(e) => setEvaluationNote(e.target.value)}
                   />
                 </div>
-                <button type="submit" className="w-full py-4 bg-black text-white font-black rounded-2xl hover:bg-gray-800 transition-all uppercase italic">Salvar Observação</button>
+                <button type="submit" className="w-full py-4 bg-black dark:bg-white dark:text-black text-white font-black rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all uppercase italic">Salvar Observação</button>
               </form>
             </motion.div>
           </div>
