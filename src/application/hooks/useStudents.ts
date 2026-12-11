@@ -6,11 +6,14 @@ import { FirestoreStudentRepository } from '../../infrastructure/firebase/reposi
 import { FirestoreGraduationRepository } from '../../infrastructure/firebase/repositories/FirestoreGraduationRepository';
 import { FirestoreEvaluationRepository } from '../../infrastructure/firebase/repositories/FirestoreEvaluationRepository';
 import { useAuth } from '../../contexts/AuthContext';
+import { OfflineStorageService } from '../../services/offlineStorageService';
 
 export function useStudents(enabled: boolean, isAdmin?: boolean, userEmail?: string | null, studentId?: string | null) {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [loading, setLoading] = useState(true);
   const { tenantDb, tenantId, user, isAdmin: isUserAdmin, isSuperAdmin, isCheckInTablet } = useAuth();
+  const [students, setStudents] = useState<Student[]>(() => {
+    return OfflineStorageService.getCachedStudents(tenantId || 'default_gym');
+  });
+  const [loading, setLoading] = useState(true);
 
   const repository = useMemo(() => {
     return tenantDb ? new FirestoreStudentRepository(tenantDb, tenantId) : null;
@@ -47,16 +50,15 @@ export function useStudents(enabled: boolean, isAdmin?: boolean, userEmail?: str
     }
 
     const unsubscribe = repository.subscribeStudents((data) => {
-      // If we have a studentId, ensure it's included even if email doesn't match
-      // Note: Repository filter is simple, usually we might need to combine locally
-      // if the backend subscription doesn't support multiple filters easily.
-      // For now, if studentId is provided but not in data, we might need another fetch.
       setStudents(data);
+      if (effectiveIsAdmin) {
+        OfflineStorageService.setCachedStudents(tenantId || 'default_gym', data);
+      }
       setLoading(false);
     }, filters);
 
     return () => unsubscribe();
-  }, [enabled, repository, isAdmin, userEmail, studentId]);
+  }, [enabled, repository, isAdmin, userEmail, studentId, tenantId, isUserAdmin, isSuperAdmin, isCheckInTablet]);
 
   const addStudent = async (student: Partial<Student>) => {
     if (!repository) throw new Error("Repository not initialized");

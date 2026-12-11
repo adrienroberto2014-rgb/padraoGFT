@@ -2,12 +2,15 @@ import { useState, useEffect, useMemo } from 'react';
 import { FirestoreClassRepository } from '../../infrastructure/firebase/repositories/FirestoreClassRepository';
 import { IClass } from '../ports/IClassRepository';
 import { useAuth } from '../../contexts/AuthContext';
+import { OfflineStorageService } from '../../services/offlineStorageService';
 import toast from 'react-hot-toast';
 
 export const useClasses = (enabled: boolean = true) => {
-  const [classes, setClasses] = useState<IClass[]>([]);
-  const [loading, setLoading] = useState(true);
   const { tenantDb, tenantId, user } = useAuth();
+  const [classes, setClasses] = useState<IClass[]>(() => {
+    return OfflineStorageService.getCachedClasses(tenantId || 'default_gym');
+  });
+  const [loading, setLoading] = useState(true);
 
   const repository = useMemo(() => {
     return tenantDb ? new FirestoreClassRepository(tenantDb, tenantId) : null;
@@ -20,11 +23,12 @@ export const useClasses = (enabled: boolean = true) => {
     }
     const unsubscribe = repository.subscribe((data) => {
       setClasses(data);
+      OfflineStorageService.setCachedClasses(tenantId || 'default_gym', data);
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [repository, enabled]);
+  }, [repository, enabled, tenantId, user]);
 
   const addClass = async (data: Omit<IClass, 'id'>) => {
     if (!repository) throw new Error("Repository not initialized");

@@ -389,20 +389,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        // Fix superadmin missing flags
-        if (isUserSuperAdmin && (profileData.role !== 'admin' || !profileData.approved)) {
-          // Special case for Balcao: force its specific role and name
-          const isTablet = !!user.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase());
-          if (isTablet) {
+        // Fix tablet check-in or superadmin missing flags
+        const isTablet = !!user.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase());
+        if (isTablet) {
+          if (profileData.role !== 'checkin_tablet' || !profileData.approved) {
             profileData.role = 'checkin_tablet';
             profileData.name = 'Balcão';
             profileData.approved = true;
             await setDoc(masterUserDocRef, { role: 'checkin_tablet', name: 'Balcão', approved: true }, { merge: true });
-          } else {
-            profileData.role = 'admin';
-            profileData.approved = true;
-            await setDoc(masterUserDocRef, { role: 'admin', approved: true }, { merge: true });
           }
+        } else if (isUserSuperAdmin && (profileData.role !== 'admin' || !profileData.approved)) {
+          profileData.role = 'admin';
+          profileData.approved = true;
+          await setDoc(masterUserDocRef, { role: 'admin', approved: true }, { merge: true });
         }
 
         setCurrentUser(profileData);

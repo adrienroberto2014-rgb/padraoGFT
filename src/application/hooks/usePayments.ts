@@ -47,7 +47,7 @@ export function usePayments(enabled: boolean, isAdmin?: boolean, studentIds?: st
     }, filters);
 
     return () => unsubscribe();
-  }, [enabled, repository, isAdmin, studentIds]);
+  }, [enabled, repository, isAdmin, Array.isArray(studentIds) ? studentIds.join(',') : studentIds]);
 
   const processPayment = async (payment: Partial<Payment>) => {
     if (!service) throw new Error("Service not initialized");

@@ -31,6 +31,8 @@ import { useBelts } from '../../application/hooks/useBelts';
 import { useAttendanceCategories, INITIAL_ATTENDANCE_CATEGORIES } from '../../application/hooks/useAttendanceCategories';
 import { useAuth } from '../../contexts/AuthContext';
 import { Student } from '../../core/entities/Student';
+import { OfflineStorageService } from '../../services/offlineStorageService';
+import { OfflineStatusBanner } from '../ui/OfflineStatusBanner';
 import { cn } from '../../utils/formatters';
 import toast from 'react-hot-toast';
 
@@ -399,17 +401,46 @@ export const ListaChamadaView: React.FC = () => {
       } else {
         // Register presence
         const targetDate = new Date(selectedYear, selectedMonth, day, 18, 0, 0);
-        await saveCheckIn({
-          studentId: student.id,
-          studentName: student.name,
-          classId: 'manual_list',
-          className: 'Lista de Chamada Manual',
-          time: targetDate,
-          type: 'manual',
-          modality: 'Jiu-Jitsu',
-          source: 'chamada_manual'
-        });
-        toast.success(`Presença confirmada: ${student.name.split(' ')[0]} (Dia ${day})!`);
+        const isOfflineOrQuota = (typeof navigator !== 'undefined' && !navigator.onLine) || OfflineStorageService.isQuotaCoolingDown();
+        if (isOfflineOrQuota) {
+          OfflineStorageService.addPendingCheckIn(user?.tenantId || 'default_gym', {
+            studentId: student.id,
+            studentName: student.name,
+            classId: 'manual_list',
+            className: 'Lista de Chamada Manual',
+            modality: 'Jiu-Jitsu',
+            source: 'chamada'
+          });
+          toast.success(`Presença salva na fila offline: ${student.name.split(' ')[0]} (Dia ${day})!`, { icon: '📡' });
+        } else {
+          try {
+            await saveCheckIn({
+              studentId: student.id,
+              studentName: student.name,
+              classId: 'manual_list',
+              className: 'Lista de Chamada Manual',
+              time: targetDate,
+              type: 'manual',
+              modality: 'Jiu-Jitsu',
+              source: 'chamada_manual'
+            });
+            toast.success(`Presença confirmada: ${student.name.split(' ')[0]} (Dia ${day})!`);
+          } catch (netErr: any) {
+            const errMsg = netErr?.message || String(netErr);
+            if (errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('resource-exhausted')) {
+              OfflineStorageService.setQuotaCooldown(10 * 60 * 1000);
+            }
+            OfflineStorageService.addPendingCheckIn(user?.tenantId || 'default_gym', {
+              studentId: student.id,
+              studentName: student.name,
+              classId: 'manual_list',
+              className: 'Lista de Chamada Manual',
+              modality: 'Jiu-Jitsu',
+              source: 'chamada'
+            });
+            toast.success(`Presença salva na fila offline: ${student.name.split(' ')[0]} (Dia ${day})!`, { icon: '📡' });
+          }
+        }
       }
     } catch (err) {
       console.error('Error toggling checkin:', err);
@@ -573,6 +604,9 @@ export const ListaChamadaView: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Offline Status Banner */}
+      <OfflineStatusBanner />
 
       {/* Filters Bar */}
       <div className="glass-surface p-6 rounded-3xl border border-gray-100 dark:border-white/5 space-y-4">

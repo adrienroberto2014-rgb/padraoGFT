@@ -23,6 +23,7 @@ import { useInstallments } from '../../application/hooks/useInstallments';
 import { useSettings } from '../../application/hooks/useSettings';
 import { formatCurrency, cn, normalizeBeltName } from '../../utils/formatters';
 import { Logo } from '../ui/Logo';
+import { PWAInstallButton } from '../PWA/PWAInstallButton';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 
@@ -287,8 +288,11 @@ export const StudentPortalView = () => {
             </div>
           </div>
         </div>
-        <div className="w-10 h-10 bg-white dark:bg-zinc-900 rounded-xl flex items-center justify-center shadow-xl shadow-black/5 overflow-hidden p-1.5 border border-gray-50 dark:border-zinc-800 shrink-0">
-          <Logo size="sm" settings={settings} />
+        <div className="flex items-center gap-3 shrink-0">
+          <PWAInstallButton variant="compact" />
+          <div className="w-10 h-10 bg-white dark:bg-zinc-900 rounded-xl flex items-center justify-center shadow-xl shadow-black/5 overflow-hidden p-1.5 border border-gray-50 dark:border-zinc-800 shrink-0">
+            <Logo size="sm" settings={settings} />
+          </div>
         </div>
       </header>
 

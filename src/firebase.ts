@@ -11,7 +11,13 @@ import {
   unlink,
   EmailAuthProvider
 } from 'firebase/auth';
-import { getFirestore, Firestore } from 'firebase/firestore';
+import { 
+  getFirestore, 
+  initializeFirestore, 
+  persistentLocalCache, 
+  persistentMultipleTabManager, 
+  Firestore 
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 // Master App Initialization
@@ -39,9 +45,32 @@ export const auth = masterApp ? getAuth(masterApp) : {
   signOut: async () => {} 
 } as unknown as Auth;
 
-export const db = (masterApp && firebaseConfig.firestoreDatabaseId) 
-  ? getFirestore(masterApp, firebaseConfig.firestoreDatabaseId) 
-  : (masterApp ? getFirestore(masterApp) : {} as unknown as Firestore);
+// Robust Firestore Initialization with Persistent Multi-tab Offline Cache
+const initFirestoreWithPersistence = (app: FirebaseApp | null, databaseId?: string): Firestore => {
+  if (!app) return {} as unknown as Firestore;
+
+  try {
+    const settings: any = {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    };
+    if (databaseId) {
+      return initializeFirestore(app, settings, databaseId);
+    }
+    return initializeFirestore(app, settings);
+  } catch (err) {
+    // If initializeFirestore fails (e.g. already initialized), fallback to standard getFirestore
+    try {
+      return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+    } catch (fallbackErr) {
+      console.warn("Firestore initialization fallback warning:", fallbackErr);
+      return getFirestore(app);
+    }
+  }
+};
+
+export const db: Firestore = initFirestoreWithPersistence(masterApp, firebaseConfig?.firestoreDatabaseId);
 
 export const googleProvider = new GoogleAuthProvider();
 
@@ -69,7 +98,7 @@ export const createTenantInstance = (config: any) => {
 
     return {
       auth: getAuth(app),
-      db: getFirestore(app)
+      db: initFirestoreWithPersistence(app)
     };
   } catch (err) {
     console.error("Failed to initialize tenant app:", err);

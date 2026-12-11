@@ -1,21 +1,76 @@
 {
-  "name": "OssManager - Gfteam Limeira",
+  "id": "/",
+  "name": "OssManager - GFTeam Limeira",
   "short_name": "OssManager",
-  "description": "Gestão inteligente para academias de Jiu-Jitsu",
+  "description": "Sistema de Gestão e Check-in Inteligente para Jiu-Jitsu",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#000000",
   "theme_color": "#000000",
+  "categories": ["sports", "fitness", "business"],
+  "prefer_related_applications": false,
   "icons": [
     {
-      "src": "https://firebasestorage.googleapis.com/v0/b/ossmanager-7f1e5.appspot.com/o/logos%2Fdefault_logo.png?alt=media",
-      "sizes": "192x192",
-      "type": "image/png"
+      "src": "/pwa-48x48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "https://firebasestorage.googleapis.com/v0/b/ossmanager-7f1e5.appspot.com/o/logos%2Fdefault_logo.png?alt=media",
+      "src": "/pwa-72x72.png",
+      "sizes": "72x72",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-96x96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-128x128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-144x144.png",
+      "sizes": "144x144",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/pwa-384x384.png",
+      "sizes": "384x384",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -32,36 +32,108 @@ export const normalizeBeltName = (name: string) => {
 export const getSafeClassDate = (dateField: any): Date => {
   if (!dateField) return new Date();
   
-  if (typeof dateField === 'object' && dateField !== null) {
-    if ('seconds' in dateField) {
-      const d = new Date(dateField.seconds * 1000);
-      const utcHours = d.getUTCHours();
-      if (utcHours >= 0 && utcHours < 12) {
-        return new Date((dateField.seconds + 43200) * 1000);
+  try {
+    if (typeof dateField === 'object' && dateField !== null) {
+      if ('seconds' in dateField) {
+        const d = new Date(dateField.seconds * 1000);
+        if (isNaN(d.getTime())) return new Date();
+        const utcHours = d.getUTCHours();
+        if (utcHours >= 0 && utcHours < 12) {
+          return new Date((dateField.seconds + 43200) * 1000);
+        }
+        return d;
       }
-      return d;
-    }
-    if (dateField.toDate && typeof dateField.toDate === 'function') {
-      const d = dateField.toDate();
-      if (d.getHours() < 12) {
-        const copy = new Date(d);
-        copy.setHours(12, 0, 0, 0);
-        return copy;
+      if (dateField.toDate && typeof dateField.toDate === 'function') {
+        const d = dateField.toDate();
+        if (isNaN(d.getTime())) return new Date();
+        if (d.getHours() < 12) {
+          const copy = new Date(d);
+          copy.setHours(12, 0, 0, 0);
+          return copy;
+        }
+        return d;
       }
-      return d;
-    }
-    if (dateField instanceof Date) {
-      const d = new Date(dateField.getTime());
-      if (d.getHours() < 12) {
-        d.setHours(12, 0, 0, 0);
+      if (dateField instanceof Date) {
+        if (isNaN(dateField.getTime())) return new Date();
+        const d = new Date(dateField.getTime());
+        if (d.getHours() < 12) {
+          d.setHours(12, 0, 0, 0);
+        }
+        return d;
       }
-      return d;
     }
+    
+    const d = new Date(dateField);
+    if (isNaN(d.getTime())) return new Date();
+    if (d.getHours() < 12) {
+      d.setHours(12, 0, 0, 0);
+    }
+    return d;
+  } catch {
+    return new Date();
   }
-  
-  const d = new Date(dateField);
-  if (d.getHours() < 12) {
-    d.setHours(12, 0, 0, 0);
-  }
-  return d;
 };
+
+export const parseSafeDate = (val: any): Date | null => {
+  if (val === null || val === undefined || val === '') return null;
+  if (val instanceof Date) {
+    return isNaN(val.getTime()) ? null : val;
+  }
+  if (typeof val === 'function') return null;
+  if (typeof val.toDate === 'function') {
+    try {
+      const d = val.toDate();
+      return isNaN(d.getTime()) ? null : d;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof val === 'object') {
+    if (typeof val.seconds === 'number') {
+      const d = new Date(val.seconds * 1000);
+      return isNaN(d.getTime()) ? null : d;
+    }
+    if (typeof val._seconds === 'number') {
+      const d = new Date(val._seconds * 1000);
+      return isNaN(d.getTime()) ? null : d;
+    }
+  }
+  if (typeof val === 'number') {
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!trimmed) return null;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const [y, m, d] = trimmed.split('-').map(Number);
+      const date = new Date(y, m - 1, d);
+      return isNaN(date.getTime()) ? null : date;
+    }
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) {
+      const [d, m, y] = trimmed.split('/').map(Number);
+      const date = new Date(y, m - 1, d);
+      return isNaN(date.getTime()) ? null : date;
+    }
+    const d = new Date(trimmed);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+};
+
+export const safeFormatDate = (
+  dateVal: any,
+  formatFn: (d: Date, formatStr: string, options?: any) => string,
+  formatStr: string,
+  options?: any,
+  fallback: string = ''
+): string => {
+  const d = parseSafeDate(dateVal);
+  if (!d) return fallback;
+  try {
+    return formatFn(d, formatStr, options);
+  } catch {
+    return fallback;
+  }
+};
+

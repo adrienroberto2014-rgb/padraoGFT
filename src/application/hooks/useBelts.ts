@@ -27,13 +27,13 @@ export const DEFAULT_BELTS: BeltItem[] = [
   { id: 'default-preta', name: 'Preta', color: '#000000', order: 9, categories: ['Adulto'], category: 'Adulto' }
 ];
 
-export function useBelts() {
+export function useBelts(enabled: boolean = true) {
   const [belts, setBelts] = useState<BeltItem[]>([]);
   const [loading, setLoading] = useState(true);
   const { tenantDb, tenantId, user } = useAuth();
 
   useEffect(() => {
-    if (!tenantDb || !user) {
+    if (!enabled || !tenantDb || !user) {
       setBelts(DEFAULT_BELTS);
       setLoading(false);
       return;
@@ -100,7 +100,7 @@ export function useBelts() {
     });
 
     return () => unsubscribe();
-  }, [tenantDb, tenantId, user]);
+  }, [tenantDb, tenantId, user, enabled]);
 
   const saveBelt = async (id: string | null, data: any) => {
     if (!tenantDb) return;

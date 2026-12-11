@@ -1,15 +1,22 @@
 import { useState, useEffect } from 'react';
 import { FirestoreLicensesRepository } from '../../infrastructure/firebase/repositories/FirestoreLicensesRepository';
+import { useAuth } from '../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 
 const repository = new FirestoreLicensesRepository();
 
-export const useLicenses = () => {
+export const useLicenses = (enabled: boolean = true) => {
   const [licenses, setLicenses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { isSuperAdmin } = useAuth();
 
   useEffect(() => {
+    if (!enabled || !isSuperAdmin) {
+      setLoading(false);
+      return;
+    }
+
     const subscription = repository.subscribeLicenses().subscribe({
       next: (data) => {
         setLicenses(data);
@@ -23,7 +30,7 @@ export const useLicenses = () => {
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [enabled, isSuperAdmin]);
 
   const saveLicense = async (id: string, data: any) => {
     try {

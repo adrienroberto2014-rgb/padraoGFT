@@ -1,10 +1,18 @@
 import { useState, useCallback } from 'react';
 import { subMinutes, addMinutes, isWithinInterval, isSameDay, format } from 'date-fns';
 import { useCheckIn } from './useCheckIn';
+import { useAuth } from '../../contexts/AuthContext';
+import { OfflineStorageService } from '../../services/offlineStorageService';
 import toast from 'react-hot-toast';
 
-export const useTabletCheckIn = (classes: any[], students: any[]) => {
-  const { registerCheckIn } = useCheckIn(true);
+export const useTabletCheckIn = (
+  classes: any[], 
+  students: any[], 
+  externalRegisterCheckIn?: (checkIn: any, classData: any) => Promise<any>
+) => {
+  const fallbackCheckIn = useCheckIn(!externalRegisterCheckIn);
+  const registerCheckIn = externalRegisterCheckIn || fallbackCheckIn.registerCheckIn;
+  const { tenantId } = useAuth();
   const [isCheckingIn, setIsCheckingIn] = useState(false);
 
   const getTodayPortuguese = useCallback(() => {
@@ -218,16 +226,24 @@ export const useTabletCheckIn = (classes: any[], students: any[]) => {
 
   const processCheckIn = async (student: any, targetClasses: any[], fromGympass: boolean = false) => {
     setIsCheckingIn(true);
+    const activeTenantId = tenantId || 'default_gym';
     try {
       let successCount = 0;
       let alreadyPresentCount = 0;
+      let offlineCount = 0;
 
       for (const targetClass of targetClasses) {
         const currentPresence = targetClass.presence || [];
         if (currentPresence.includes(student.id)) {
           alreadyPresentCount++;
         } else {
-          await registerCheckIn({
+          // Check if offline or if quota is in cooldown - queue immediately without blocking
+          const isOfflineOrQuotaPaused = 
+            (typeof navigator !== 'undefined' && !navigator.onLine) || 
+            OfflineStorageService.isQuotaCoolingDown();
+
+          // Queue check-in immediately to guarantee 0ms UI delay, prevent read loops, and batch writes
+          OfflineStorageService.addPendingCheckIn(activeTenantId, {
             studentId: student.id,
             studentName: student.name,
             classId: targetClass.id,
@@ -235,24 +251,34 @@ export const useTabletCheckIn = (classes: any[], students: any[]) => {
             modality: targetClass.modality || 'Jiu-Jitsu',
             source: 'tablet',
             isGympass: fromGympass
-          }, targetClass);
+          });
+
+          // Update local memory presence array so student cannot check in twice
+          if (!targetClass.presence) targetClass.presence = [];
+          if (!targetClass.presence.includes(student.id)) {
+            targetClass.presence.push(student.id);
+          }
 
           if (fromGympass && student.gympassId) {
             try {
-              await fetch('/api/gympass/checkin', {
+              fetch('/api/gympass/checkin', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ gympassId: student.gympassId, classId: targetClass.id })
-              });
+              }).catch(err => console.error("Failed to notify Gympass:", err));
             } catch (err) {
               console.error("Failed to notify Gympass:", err);
             }
+          }
+
+          if (isOfflineOrQuotaPaused) {
+            offlineCount++;
           }
           successCount++;
         }
       }
 
-      return { successCount, alreadyPresentCount, incompatibleCount: 0 };
+      return { successCount, alreadyPresentCount, offlineCount, incompatibleCount: 0 };
     } catch (error) {
       console.error("Check-in processing error:", error);
       throw error;

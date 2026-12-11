@@ -63,6 +63,9 @@ import { StudentPortalView } from './components/StudentPortal/StudentPortalView'
 import { ReportsView } from './components/Financeiro/ReportsView';
 import { SuperAdminView } from './components/SuperAdmin/SuperAdminView';
 import { ListaChamadaView } from './components/Chamada/ListaChamadaView';
+import { OfflineStatusBanner } from './components/ui/OfflineStatusBanner';
+import { PWAInstallButton } from './components/PWA/PWAInstallButton';
+import { PWAInstallBanner } from './components/PWA/PWAInstallBanner';
 import { ShieldCheck, Lock } from 'lucide-react';
 
 const AppContent = () => {
@@ -110,62 +113,70 @@ const AppContent = () => {
     localStorage.setItem('darkMode', isDarkMode.toString());
   }, [isDarkMode]);
   
-  // Data Hooks
-  const { belts } = useBelts();
-  const { students: studentsData, loading: studentsLoading } = useStudents(!!user, isAdmin || permissions.students, user?.email);
+  // Data Hooks - Disable unnecessary management listeners when running on tablet
+  const isFullApp = !isCheckInTablet;
+
+  const { belts } = useBelts(isFullApp);
+  const { students: studentsData, loading: studentsLoading } = useStudents(!!user && isFullApp, isAdmin || permissions.students, user?.email);
   const students = studentsData || [];
-  const { classes } = useClasses(!!user);
-  const { instructors } = useInstructors(!!user);
-  const { plans } = usePlans(!!user);
-  const { products } = useProducts(!!user);
-  const { sales } = useSales(!!user);
-  const { users } = useUsers(isAdmin || permissions.users);
-  const { expenses } = useExpenses(isAdmin || permissions.finance);
+  const { classes } = useClasses(!!user && isFullApp);
+  const { instructors } = useInstructors(!!user && isFullApp);
+  const { plans } = usePlans(!!user && isFullApp);
+  const { products } = useProducts(!!user && isFullApp);
+  const { sales } = useSales(!!user && isFullApp);
+  const { users } = useUsers(isFullApp && (isAdmin || permissions.users));
+  const { expenses } = useExpenses(isFullApp && (isAdmin || permissions.finance));
   const { settings, secrets } = useSettings();
-  const { licenses } = useLicenses();
+  const { licenses } = useLicenses(isFullApp && isSuperAdmin);
 
   // Derive linked student IDs for secure data fetching (for parents/students)
   const myStudentIds = React.useMemo(() => {
+    if (!isFullApp) return [];
     const isAdminOrStaff = isAdmin || permissions.students;
     if (!students || students.length === 0) return [];
     
     // For students/parents, we filter by email
     const linked = students.filter(s => s.email === user?.email);
     return linked.map(s => s.id);
-  }, [students, user?.email, isAdmin, permissions.students]);
+  }, [students, user?.email, isAdmin, permissions.students, isFullApp]);
 
   // Check if current professional user HAS a student record too
   const hasStudentRecord = React.useMemo(() => {
+    if (!isFullApp) return false;
     if (role === 'user') return true;
     if (!students || !user?.email) return false;
     return students.some(s => s.email === user.email);
-  }, [students, user?.email, role]);
+  }, [students, user?.email, role, isFullApp]);
 
-  const { checkIns, registerCheckIn } = useCheckIn(!!user, isAdmin || permissions.students, (isAdmin || permissions.students) ? undefined : myStudentIds);
-  const { installments } = useInstallments(isAdmin || permissions.finance);
-  const { evaluations } = useEvaluations(!!user, isAdmin || permissions.students, myStudentIds);
-  const { graduations } = useGraduations(!!user, isAdmin || permissions.students, myStudentIds);
-  const { payments, processPayment, processMensalidade } = usePayments(!!user, isAdmin || permissions.finance, myStudentIds);
-  const { subscriptions } = useSubscriptions(isAdmin || permissions.finance);
-  const { invoices } = useInvoices(isAdmin || permissions.finance);
+  const { checkIns, registerCheckIn } = useCheckIn(isFullApp && !!user, isAdmin || permissions.students, (isAdmin || permissions.students) ? undefined : myStudentIds);
+  const { installments } = useInstallments(isFullApp && (isAdmin || permissions.finance));
+  const { evaluations } = useEvaluations(isFullApp && !!user, isAdmin || permissions.students, myStudentIds);
+  const { graduations } = useGraduations(isFullApp && !!user, isAdmin || permissions.students, myStudentIds);
+  const { payments, processPayment, processMensalidade } = usePayments(isFullApp && !!user, isAdmin || permissions.finance, myStudentIds);
+  const { subscriptions } = useSubscriptions(isFullApp && (isAdmin || permissions.finance));
+  const { invoices } = useInvoices(isFullApp && (isAdmin || permissions.finance));
 
   const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(() => {
+    if (!isFullApp) {
+      setDataLoaded(true);
+      return;
+    }
     if (!!user && students.length >= 0) {
       // Small delay to ensure other hooks also have a chance to start
       const timer = setTimeout(() => setDataLoaded(true), 1000);
       return () => clearTimeout(timer);
     }
-  }, [user, students]);
+  }, [user, students, isFullApp]);
 
-  const isLoading = authLoading || (!!user && !dataLoaded);
+  const isLoading = authLoading || (!!user && !isCheckInTablet && !dataLoaded);
 
   // Sync basic stats to Master DB (for SuperAdmin health check)
   // Use a ref to prevent frequent updates
   const lastSyncRef = React.useRef(0);
   useEffect(() => {
-    if (user && gymInfo?.slug && !isSuperAdmin && students && students.length >= 0) {
+    if (user && isFullApp && gymInfo?.slug && !isSuperAdmin && students && students.length >= 0) {
       const now = Date.now();
       // Only sync once every 5 minutes to avoid loops and excessive writes
       if (now - lastSyncRef.current > 5 * 60 * 1000) {
@@ -173,7 +184,7 @@ const AppContent = () => {
         syncGymStats({ studentCount: students.length });
       }
     }
-  }, [students.length, user?.uid, gymInfo?.slug, isSuperAdmin, syncGymStats]);
+  }, [students.length, user?.uid, gymInfo?.slug, isSuperAdmin, syncGymStats, isFullApp]);
 
   // Inject Branding CSS Variables
   useEffect(() => {
@@ -219,6 +230,11 @@ const AppContent = () => {
   if (!user) {
     return (
       <div className="min-h-screen bg-[#F9F9F7] flex flex-col items-center justify-center p-6 relative overflow-hidden">
+        {/* PWA Install Button on top right */}
+        <div className="absolute top-6 right-6 z-20">
+          <PWAInstallButton variant="login" />
+        </div>
+
         {/* Decorative elements */}
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-gray-100 rounded-full blur-[120px] opacity-50" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-gray-200 rounded-full blur-[120px] opacity-30" />
@@ -646,7 +662,9 @@ const AppContent = () => {
             </div>
           </nav>
 
-          <div className="pt-4 mt-4 border-t border-zinc-200/50 dark:border-white/5">
+          <div className="pt-4 mt-4 border-t border-zinc-200/50 dark:border-white/5 space-y-2">
+            <PWAInstallButton variant="sidebar" showAlwaysIfGuideAvailable={true} />
+
             <div className="flex items-center gap-3 px-3 py-2.5 mb-2 bg-zinc-50 dark:bg-white/5 rounded-xl border border-zinc-100 dark:border-white/5">
               <div className="w-8 h-8 rounded-lg bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 font-bold overflow-hidden text-xs">
                 {user.photoURL ? <img src={user.photoURL} alt="" className="w-full h-full object-cover" /> : user.displayName?.charAt(0)}
@@ -697,14 +715,19 @@ const AppContent = () => {
                 <span className="text-[9px] tracking-wider font-bold text-zinc-400 uppercase">Limeira</span>
               </div>
             </div>
-            <button 
-              onClick={() => setSidebarOpen(true)} 
-              className="p-2.5 bg-zinc-900 text-white rounded-xl shadow-lg active:scale-95 transition-all"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              <PWAInstallButton variant="compact" showAlwaysIfGuideAvailable={true} />
+              <button 
+                onClick={() => setSidebarOpen(true)} 
+                className="p-2.5 bg-zinc-900 text-white rounded-xl shadow-lg active:scale-95 transition-all"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            </div>
           </header>
-          <div className="animate-in fade-in slide-in-from-bottom-2 duration-700">
+          <div className="animate-in fade-in slide-in-from-bottom-2 duration-700 space-y-6">
+            <OfflineStatusBanner />
+            <PWAInstallBanner />
             {renderContent()}
           </div>
         </div>

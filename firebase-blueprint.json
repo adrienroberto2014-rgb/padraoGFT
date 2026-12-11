@@ -378,6 +378,42 @@
         }
       },
       "required": ["academyName", "ownerEmail", "status", "createdAt"]
+    },
+    "partner_access_report": {
+      "title": "Partner Access Report",
+      "description": "Uploaded access batch reports from aggregators like Gympass and TotalPass",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string", "description": "Original file name of the spreadsheet" },
+        "system": { "type": "string", "enum": ["Gympass / Wellhub", "TotalPass", "Misto", "Outro"], "description": "Partner platform" },
+        "startDate": { "type": "string", "description": "Start date of the batch (YYYY-MM-DD)" },
+        "endDate": { "type": "string", "description": "End date of the batch (YYYY-MM-DD)" },
+        "totalAccesses": { "type": "number", "description": "Total accesses parsed from the batch" },
+        "totalStudents": { "type": "number", "description": "Total unique students in the batch" },
+        "totalRepass": { "type": "number", "description": "Estimated total financial pass-through" },
+        "uploadedAt": { "type": "string", "format": "date-time", "description": "When the file was uploaded" },
+        "uploadedBy": { "type": "string", "description": "User email or identifier who uploaded the file" },
+        "tenantId": { "type": "string", "description": "Associated academy tenant ID" }
+      },
+      "required": ["fileName", "system", "totalAccesses", "uploadedAt", "tenantId"]
+    },
+    "checkin": {
+      "title": "CheckIn",
+      "description": "Student attendance and access check-in record",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "description": "ID of the student" },
+        "studentName": { "type": "string", "description": "Name of the student" },
+        "classId": { "type": "string", "description": "ID of the class" },
+        "className": { "type": "string", "description": "Name of the class" },
+        "modality": { "type": "string", "description": "Modality (e.g. Jiu-Jitsu, Muay Thai)" },
+        "time": { "type": "string", "format": "date-time", "description": "Time of check-in" },
+        "type": { "type": "string", "description": "Check-in method (facial, tablet, manual, chamada)" },
+        "source": { "type": "string", "description": "Origin device or module" },
+        "isGympass": { "type": "boolean", "description": "Whether it originated from Gympass/Wellhub" },
+        "tenantId": { "type": "string", "description": "Tenant ID" }
+      },
+      "required": ["studentId", "classId", "tenantId"]
     }
   },
   "firestore": {
@@ -468,6 +504,14 @@
     "/audit_logs/{auditLogId}": {
       "schema": "audit_log",
       "description": "Audit and activity logs for administrative payment changes"
+    },
+    "/partner_access_reports/{reportId}": {
+      "schema": "partner_access_report",
+      "description": "Uploaded partner access reports from Gympass and TotalPass"
+    },
+    "/checkins/{checkinId}": {
+      "schema": "checkin",
+      "description": "Student check-in and attendance events"
     }
   }
 }

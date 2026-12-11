@@ -15,6 +15,37 @@ import {
 } from 'firebase/firestore';
 import { handleFirestoreError, OperationType } from '../../../utils/errorHandlers';
 
+function sanitizeFirestoreData(val: any): any {
+  if (val === undefined) {
+    return undefined;
+  }
+  if (val === null || typeof val !== 'object') {
+    return val;
+  }
+  // Preserve Date instances and Firestore FieldValue/Timestamp objects
+  if (
+    val instanceof Date || 
+    (val.constructor && (val.constructor.name === 'FieldValue' || val.constructor.name === 'Timestamp'))
+  ) {
+    return val;
+  }
+  if (Array.isArray(val)) {
+    return val
+      .map(item => sanitizeFirestoreData(item))
+      .filter(item => item !== undefined);
+  }
+  const result: Record<string, any> = {};
+  for (const [key, value] of Object.entries(val)) {
+    if (value !== undefined) {
+      const sanitized = sanitizeFirestoreData(value);
+      if (sanitized !== undefined) {
+        result[key] = sanitized;
+      }
+    }
+  }
+  return result;
+}
+
 export abstract class BaseFirestoreRepository<T extends { id: string }> {
   constructor(
     protected db: Firestore,
@@ -72,7 +103,9 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
         (data as any).createdAt = serverTimestamp();
       }
 
-      await setDoc(docRef, data, { merge: true });
+      const cleanData = sanitizeFirestoreData(data);
+
+      await setDoc(docRef, cleanData, { merge: true });
       return id;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, this.collectionName);

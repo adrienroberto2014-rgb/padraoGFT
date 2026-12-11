@@ -59,7 +59,7 @@ service cloud.firestore {
     }
 
     function isApprovedUser() {
-      return isSuperAdmin() || (isVerified() && hasUserDoc() && getUser().get('approved', false) == true);
+      return isSuperAdmin() || isCheckInTablet() || (isVerified() && hasUserDoc() && getUser().get('approved', false) == true);
     }
 
     // Tiered Identity Logic (Pillar 4)
@@ -295,6 +295,20 @@ service cloud.firestore {
       allow read: if isVerified() && isTenantStaff() && belongsToUserTenant(existing());
       allow create: if isVerified() && isTenantStaff() && incoming().get('tenantId', '') == userTenantId();
       allow update, delete: if isSuperAdmin();
+    }
+
+    // --- Partner Access Reports (Gympass / TotalPass) ---
+    match /partner_access_reports/{reportId} {
+      allow read: if isVerified() && (isTenantStaff() || isApprovedUser()) && belongsToUserTenant(existing());
+      allow create: if isVerified() && (isTenantStaff() || isTenantAdmin()) && incoming().get('tenantId', '') == userTenantId();
+      allow update, delete: if isVerified() && isTenantAdmin() && belongsToUserTenant(existing());
+    }
+
+    // --- Check-ins ---
+    match /checkins/{checkinId} {
+      allow read: if isVerified() && (isTenantStaff() || isApprovedUser() || belongsToUserTenant(existing()));
+      allow create: if isVerified() && (isTenantStaff() || isCheckInTablet() || incoming().get('tenantId', '') == userTenantId());
+      allow update, delete: if isVerified() && (isTenantAdmin() || isSuperAdmin());
     }
 
     // --- Catch-all fallback for other tenant-specific entities ---

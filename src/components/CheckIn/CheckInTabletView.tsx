@@ -10,11 +10,15 @@ import {
   History,
   LogOut,
   ExternalLink,
-  HelpCircle
+  HelpCircle,
+  Sparkles,
+  Maximize,
+  Minimize
 } from 'lucide-react';
 import { format, subMinutes, isWithinInterval, addMinutes, differenceInMinutes, isSameDay } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { logout } from '../../firebase';
+import { collection, query, orderBy, limit, getDocs } from 'firebase/firestore';
 import { useAuth } from '../../contexts/AuthContext';
 import { useStudents } from '../../application/hooks/useStudents';
 import { useClasses } from '../../application/hooks/useClasses';
@@ -22,29 +26,58 @@ import { useSettings } from '../../application/hooks/useSettings';
 import { usePlans } from '../../application/hooks/usePlans';
 import { useCheckIn } from '../../application/hooks/useCheckIn';
 import { useTabletCheckIn } from '../../application/hooks/useTabletCheckIn';
+import { useNetworkStatus } from '../../application/hooks/useNetworkStatus';
+import { OfflineStorageService } from '../../services/offlineStorageService';
 import { Logo } from '../ui/Logo';
+import { OfflineStatusBanner } from '../ui/OfflineStatusBanner';
+import { TabletScreensaver } from './TabletScreensaver';
+import { PWAInstallButton } from '../PWA/PWAInstallButton';
 import { cn, getSafeClassDate } from '../../utils/formatters';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { getFaceDescriptor, loadModels, createFaceMatcher } from '../../services/faceRecognitionService';
 import * as faceapi from 'face-api.js';
 
+const formatSafeTime = (timeVal: any, fallback: string = '--:--', pattern: string = 'HH:mm'): string => {
+  if (!timeVal) return fallback;
+  try {
+    if (typeof timeVal === 'string') {
+      const trimmed = timeVal.trim();
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+        return pattern === 'HH:mm:ss' ? (trimmed.length === 5 ? `${trimmed}:00` : trimmed) : trimmed.substring(0, 5);
+      }
+      const d = new Date(timeVal);
+      if (!isNaN(d.getTime())) return format(d, pattern);
+      return trimmed || fallback;
+    }
+    if (timeVal instanceof Date) {
+      return !isNaN(timeVal.getTime()) ? format(timeVal, pattern) : fallback;
+    }
+    if (timeVal?.toDate && typeof timeVal.toDate === 'function') {
+      const d = timeVal.toDate();
+      return !isNaN(d.getTime()) ? format(d, pattern) : fallback;
+    }
+    if (typeof timeVal?.seconds === 'number') {
+      const d = new Date(timeVal.seconds * 1000);
+      return !isNaN(d.getTime()) ? format(d, pattern) : fallback;
+    }
+    const d = new Date(timeVal);
+    return !isNaN(d.getTime()) ? format(d, pattern) : fallback;
+  } catch {
+    return fallback;
+  }
+};
+
 export const CheckInTabletView = () => {
-  const { isCheckInTablet, isAdmin, tenantId, loading: authLoading } = useAuth();
+  const { isCheckInTablet, isAdmin, tenantId, tenantDb, gymInfo, loading: authLoading } = useAuth();
   const { students, loading: studentsLoading } = useStudents(true, isAdmin || isCheckInTablet);
   const { classes, loading: classesLoading } = useClasses(true);
-  const { settings } = useSettings();
+  const { settings, updateSettings } = useSettings();
   const { plans } = usePlans();
-  const { checkIns } = useCheckIn(true);
+  // Disable continuous onSnapshot listener on checkins to prevent 50,000+ quota reads/day on the tablet
+  const { registerCheckIn } = useCheckIn(false);
+  const { isOnline, pendingCount, isSyncing, syncNow, isQuotaPaused, triggerDebouncedSync } = useNetworkStatus();
 
-  console.log("CheckInTabletView: State", { 
-    tenantId, 
-    authLoading,
-    studentsLoaded: students.length, 
-    studentsLoading,
-    classesLoaded: classes.length,
-    classesLoading
-  });
   const { 
     getTodayPortuguese, 
     findOverlappingClasses, 
@@ -52,12 +85,14 @@ export const CheckInTabletView = () => {
     processCheckIn, 
     validateGympassToken,
     validateGympassById 
-  } = useTabletCheckIn(classes, students);
+  } = useTabletCheckIn(classes, students, registerCheckIn);
 
   const [searchTerm, setSearchTerm] = useState("");
   const [status, setStatus] = useState<{ type: 'success' | 'error' | null, message: string }>({ type: null, message: "" });
   const [mode, setMode] = useState<'selection' | 'manual' | 'facial' | 'gympass'>('facial');
   const [recentCheckIns, setRecentCheckIns] = useState<any[]>([]);
+  const [sessionCheckIns, setSessionCheckIns] = useState<any[]>([]);
+  const [initialCheckIns, setInitialCheckIns] = useState<any[]>([]);
   const [isModelsLoading, setIsModelsLoading] = useState(false);
   const [loadingStep, setLoadingStep] = useState("");
   const [isScanning, setIsScanning] = useState(false);
@@ -76,6 +111,111 @@ export const CheckInTabletView = () => {
   const isProcessingFacialRef = React.useRef(false);
   const isClassModalOpenRef = React.useRef(false);
   const studentsRef = React.useRef(students);
+
+  // Idle / Screensaver State
+  const [isIdle, setIsIdle] = useState(false);
+  const [idleTimeoutSeconds, setIdleTimeoutSeconds] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('tablet_idle_timeout');
+      return saved !== null ? Number(saved) : 30; // default 30 seconds
+    } catch {
+      return 30;
+    }
+  });
+  const lastActivityRef = React.useRef<number>(Date.now());
+  const isIdleRef = React.useRef<boolean>(false);
+
+  useEffect(() => {
+    isIdleRef.current = isIdle;
+  }, [isIdle]);
+
+  const handleUpdateTimeout = (seconds: number) => {
+    setIdleTimeoutSeconds(seconds);
+    try {
+      localStorage.setItem('tablet_idle_timeout', String(seconds));
+    } catch (e) {
+      console.warn("Could not save idle timeout:", e);
+    }
+  };
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch (e) {
+      console.warn("Fullscreen request error:", e);
+    }
+  };
+  const handleSaveTrainingPhotos = async (photos: any[]) => {
+    try {
+      if (updateSettings) {
+        await updateSettings({ trainingPhotos: photos });
+      }
+    } catch (e) {
+      console.warn("Could not save training photos to settings:", e);
+    }
+  };
+
+  // Activity listeners to wake up or postpone screensaver
+  useEffect(() => {
+    const handleActivity = () => {
+      lastActivityRef.current = Date.now();
+      if (isIdleRef.current) {
+        setIsIdle(false);
+      }
+    };
+
+    window.addEventListener('pointerdown', handleActivity);
+    window.addEventListener('touchstart', handleActivity);
+    window.addEventListener('keydown', handleActivity);
+    window.addEventListener('mousemove', handleActivity);
+
+    return () => {
+      window.removeEventListener('pointerdown', handleActivity);
+      window.removeEventListener('touchstart', handleActivity);
+      window.removeEventListener('keydown', handleActivity);
+      window.removeEventListener('mousemove', handleActivity);
+    };
+  }, []);
+
+  // Idle timer check: enters idle screensaver after timeout of inactivity
+  useEffect(() => {
+    if (idleTimeoutSeconds <= 0) {
+      if (isIdle) setIsIdle(false);
+      return;
+    }
+
+    const interval = setInterval(() => {
+      const elapsed = Date.now() - lastActivityRef.current;
+      if (
+        !isIdleRef.current &&
+        elapsed >= idleTimeoutSeconds * 1000 &&
+        !isClassModalOpenRef.current &&
+        !isProcessingFacialRef.current
+      ) {
+        // Automatically ensure mode is facial so the camera remains active to detect students in front of the tablet
+        if (mode !== 'facial') {
+          setMode('facial');
+        }
+        setIsIdle(true);
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [idleTimeoutSeconds, mode, isIdle]);
 
   useEffect(() => {
     studentsRef.current = students;
@@ -106,22 +246,79 @@ export const CheckInTabletView = () => {
     return () => clearInterval(timer);
   }, []);
 
+  // 1. One-time initial fetch of recent check-ins on mount (avoids continuous onSnapshot read costs)
   useEffect(() => {
-    if (!checkIns || checkIns.length === 0) {
-      setRecentCheckIns([]);
-      return;
-    }
+    if (!tenantDb) return;
+    let isMounted = true;
+    const fetchRecentOnce = async () => {
+      try {
+        const q = query(collection(tenantDb, 'checkins'), orderBy('time', 'desc'), limit(5));
+        const snap = await getDocs(q);
+        if (isMounted) {
+          const docs = snap.docs.map(d => ({
+            id: d.id,
+            studentName: d.data().studentName,
+            className: d.data().className,
+            time: d.data().time,
+            isOfflineQueued: false
+          }));
+          setInitialCheckIns(docs);
+        }
+      } catch (err) {
+        console.warn("Could not fetch recent checkins on mount:", err);
+      }
+    };
+    fetchRecentOnce();
+    return () => { isMounted = false; };
+  }, [tenantDb]);
 
-    const sorted = [...checkIns]
+  // 2. Combine offline queue, current session check-ins, and initial fetched records
+  useEffect(() => {
+    const activeTenantId = tenantId || 'default_gym';
+    const queuedItems = OfflineStorageService.getPendingCheckIns(activeTenantId);
+
+    const queuedFormatted = queuedItems.map(q => ({
+      id: q.localId,
+      studentName: q.studentName,
+      className: q.className,
+      time: new Date(q.timestamp),
+      isOfflineQueued: true
+    }));
+
+    const sessionFormatted = sessionCheckIns.map(s => ({
+      ...s,
+      isOfflineQueued: s.isOfflineQueued ?? false
+    }));
+
+    const cloudFormatted = (initialCheckIns || [])
       .filter(ci => ci.time)
-      .sort((a, b) => {
-        const bTime = b.time?.toDate ? b.time.toDate().getTime() : new Date(b.time || 0).getTime();
-        const aTime = a.time?.toDate ? a.time.toDate().getTime() : new Date(a.time || 0).getTime();
-        return bTime - aTime;
-      })
-      .slice(0, 5);
+      .map(ci => ({
+        id: ci.id,
+        studentName: ci.studentName,
+        className: ci.className,
+        time: ci.time,
+        isOfflineQueued: false
+      }));
+
+    // Deduplicate: If an item is both in queue/session and cloud, prefer queue/session
+    const combined = [...queuedFormatted, ...sessionFormatted, ...cloudFormatted];
+    const unique = new Map<string, any>();
+    combined.forEach(item => {
+      const timeVal = item.time?.toDate ? item.time.toDate().getTime() : new Date(item.time || 0).getTime();
+      const key = `${item.studentName}_${item.className}_${Math.floor(timeVal / (5 * 60 * 1000))}`;
+      if (!unique.has(key)) {
+        unique.set(key, item);
+      }
+    });
+
+    const sorted = Array.from(unique.values()).sort((a, b) => {
+      const bTime = b.time?.toDate ? b.time.toDate().getTime() : new Date(b.time || 0).getTime();
+      const aTime = a.time?.toDate ? a.time.toDate().getTime() : new Date(a.time || 0).getTime();
+      return bTime - aTime;
+    }).slice(0, 5);
+
     setRecentCheckIns(sorted);
-  }, [checkIns]);
+  }, [sessionCheckIns, initialCheckIns, pendingCount, tenantId]);
 
   useEffect(() => {
     if (mode === 'facial') {
@@ -247,6 +444,12 @@ export const CheckInTabletView = () => {
             setIsScanning(true);
             const detection = await getFaceDescriptor(videoRef.current);
             if (detection && detection.descriptor) {
+              // Student or person appeared in front of the tablet camera: wake up automatically!
+              lastActivityRef.current = Date.now();
+              if (isIdleRef.current) {
+                setIsIdle(false);
+              }
+
               // Safety check: ensure detection descriptor is also 128
               if (detection.descriptor.length === 128) {
                 const bestMatch = faceMatcherRef.current.findBestMatch(detection.descriptor);
@@ -371,42 +574,28 @@ export const CheckInTabletView = () => {
     console.log("Filtering classes for today:", today, "Total classes:", classes.length);
     
     const filtered = classes.filter((cls: any) => {
-      // If the class has a specific date, check if it's today
-      if (cls.date) {
-        const classDate = getSafeClassDate(cls.date);
-        if (!isSameDay(classDate, now)) return false;
-      } else {
-        // Fallback for old classes without date field
-        if (cls.isRecurring && cls.weekOffset !== 0) return false;
-        const match = cls.dayOfWeek === today || (cls.daysOfWeek && cls.daysOfWeek.includes(today));
-        if (!match) return false;
-      }
-      
-      let start: Date;
-      let end: Date;
-
-      if (typeof cls.startTime === 'string' && typeof cls.endTime === 'string') {
-        const [startH, startM] = cls.startTime.split(':').map(Number);
-        const [endH, endM] = cls.endTime.split(':').map(Number);
-        start = new Date(now);
-        start.setHours(startH, startM, 0, 0);
-        end = new Date(now);
-        end.setHours(endH, endM, 0, 0);
-      } else if (cls.startTime?.seconds && cls.endTime?.seconds) {
-        start = new Date(cls.startTime.seconds * 1000);
-        end = new Date(cls.endTime.seconds * 1000);
-      } else {
+      try {
+        // If the class has a specific date, check if it's today
+        if (cls.date) {
+          const classDate = getSafeClassDate(cls.date);
+          if (isNaN(classDate.getTime()) || !isSameDay(classDate, now)) return false;
+        } else {
+          // Fallback for old classes without date field
+          if (cls.isRecurring && cls.weekOffset !== 0) return false;
+          const match = cls.dayOfWeek === today || (cls.daysOfWeek && cls.daysOfWeek.includes(today));
+          if (!match) return false;
+        }
+        return true;
+      } catch {
         return false;
       }
-
-      return true;
     });
 
     // Deduplicate by title + startTime + endTime
     const uniqueClasses = new Map();
     filtered.forEach((cls: any) => {
-      const timeStr = typeof cls.startTime === 'string' ? cls.startTime : format(cls.startTime.toDate ? cls.startTime.toDate() : new Date(cls.startTime), 'HH:mm');
-      const endTimeStr = typeof cls.endTime === 'string' ? cls.endTime : format(cls.endTime.toDate ? cls.endTime.toDate() : new Date(cls.endTime), 'HH:mm');
+      const timeStr = formatSafeTime(cls.startTime, '');
+      const endTimeStr = formatSafeTime(cls.endTime, '');
       const key = `${cls.title || cls.name}-${timeStr}-${endTimeStr}`;
       
       if (!uniqueClasses.has(key)) {
@@ -415,46 +604,71 @@ export const CheckInTabletView = () => {
     });
 
     const result = Array.from(uniqueClasses.values()).sort((a, b) => {
-      const timeA = typeof a.startTime === 'string' ? a.startTime : format(a.startTime.toDate ? a.startTime.toDate() : new Date(a.startTime), 'HH:mm');
-      const timeB = typeof b.startTime === 'string' ? b.startTime : format(b.startTime.toDate ? b.startTime.toDate() : new Date(b.startTime), 'HH:mm');
+      const timeA = formatSafeTime(a.startTime, '');
+      const timeB = formatSafeTime(b.startTime, '');
       return timeA.localeCompare(timeB);
     });
 
-    console.log("Filtered unique classes for today:", result.length);
     return result;
   }, [classes, currentTime]);
 
   const getClassStatus = (cls: any) => {
-    const now = currentTime;
-    let start: Date;
-    let end: Date;
+    try {
+      const now = currentTime instanceof Date ? currentTime : new Date();
+      let start: Date | null = null;
+      let end: Date | null = null;
 
-    if (typeof cls.startTime === 'string' && typeof cls.endTime === 'string') {
-      const [startH, startM] = cls.startTime.split(':').map(Number);
-      const [endH, endM] = cls.endTime.split(':').map(Number);
-      start = new Date(now);
-      start.setHours(startH, startM, 0, 0);
-      end = new Date(now);
-      end.setHours(endH, endM, 0, 0);
-    } else if (cls.startTime && cls.endTime) {
-      start = cls.startTime.toDate ? cls.startTime.toDate() : new Date(cls.startTime);
-      end = cls.endTime.toDate ? cls.endTime.toDate() : new Date(cls.endTime);
-    } else {
-      return { label: 'Horário Inválido', color: 'text-gray-500' };
-    }
-
-    if (now < start) {
-      const diff = differenceInMinutes(start, now);
-      if (diff > 60) {
-        return { label: `Hoje às ${format(start, 'HH:mm')}`, color: 'text-gray-400' };
+      if (typeof cls.startTime === 'string' && typeof cls.endTime === 'string') {
+        const [startH, startM] = cls.startTime.split(':').map(Number);
+        const [endH, endM] = cls.endTime.split(':').map(Number);
+        if (!isNaN(startH) && !isNaN(startM)) {
+          start = new Date(now);
+          start.setHours(startH, startM, 0, 0);
+        }
+        if (!isNaN(endH) && !isNaN(endM)) {
+          end = new Date(now);
+          end.setHours(endH, endM, 0, 0);
+        }
+      } else if (cls.startTime && cls.endTime) {
+        const s = cls.startTime?.toDate ? cls.startTime.toDate() : new Date(cls.startTime);
+        const e = cls.endTime?.toDate ? cls.endTime.toDate() : new Date(cls.endTime);
+        if (!isNaN(s.getTime())) start = s;
+        if (!isNaN(e.getTime())) end = e;
       }
-      return { label: `Começa em ${diff} min`, color: 'text-blue-400' };
-    } else if (now <= end) {
-      const diff = differenceInMinutes(end, now);
-      return { label: `Em andamento (${diff} min restantes)`, color: 'text-emerald-400' };
+
+      if (!start || !end || isNaN(start.getTime()) || isNaN(end.getTime())) {
+        return { label: 'Horário Indefinido', color: 'text-gray-500' };
+      }
+
+      if (now < start) {
+        const diff = differenceInMinutes(start, now);
+        if (diff > 60) {
+          return { label: `Hoje às ${formatSafeTime(start)}`, color: 'text-gray-400' };
+        }
+        return { label: `Começa em ${diff} min`, color: 'text-blue-400' };
+      } else if (now <= end) {
+        const diff = differenceInMinutes(end, now);
+        return { label: `Em andamento (${diff} min restantes)`, color: 'text-emerald-400' };
+      }
+      return { label: 'Finalizada', color: 'text-gray-500' };
+    } catch {
+      return { label: 'Finalizada', color: 'text-gray-500' };
     }
-    return { label: 'Finalizada', color: 'text-gray-500' };
   };
+
+  const nextClass = useMemo(() => {
+    return activeAndUpcomingClasses.find(c => {
+      const st = getClassStatus(c);
+      return st.label.includes('Começa') || st.label.includes('Hoje às');
+    });
+  }, [activeAndUpcomingClasses, currentTime]);
+
+  const currentClass = useMemo(() => {
+    return activeAndUpcomingClasses.find(c => {
+      const st = getClassStatus(c);
+      return st.label.includes('Em andamento');
+    });
+  }, [activeAndUpcomingClasses, currentTime]);
 
   const handleGympassValidation = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -554,11 +768,33 @@ export const CheckInTabletView = () => {
 
       if (result.successCount > 0) {
         const classNames = targetClasses!.map((c: any) => `${c.title || c.name || 'Aula'}${c.startTime ? ` (${typeof c.startTime === 'string' ? c.startTime : 'Hoje'})` : ''}`).join(', ');
-        setStatus({ 
-          type: 'success', 
-          message: `Check-in confirmado: ${studentToProcess.name} • ${classNames}` 
-        });
-        toast.success(`Check-in realizado: ${classNames}`);
+        
+        // Add to local session check-ins so tablet shows it immediately without needing a Firestore read listener
+        const sessionItems = targetClasses!.map((c: any) => ({
+          id: `session_${Date.now()}_${c.id}`,
+          studentName: studentToProcess.name,
+          className: c.title || c.name || 'Aula',
+          time: new Date(),
+          isOfflineQueued: Boolean((result as any).offlineCount && (result as any).offlineCount > 0)
+        }));
+        setSessionCheckIns(prev => [...sessionItems, ...prev].slice(0, 10));
+
+        // Schedule debounced batch sync (atomic batch commit to Firestore in 2.5s)
+        triggerDebouncedSync(2500);
+
+        if ((result as any).offlineCount && (result as any).offlineCount > 0) {
+          setStatus({ 
+            type: 'success', 
+            message: `Check-in salvo offline: ${studentToProcess.name} • ${classNames} (Sincronização pendente)` 
+          });
+          toast.success(`Check-in registrado offline: ${classNames}`, { icon: '📡' });
+        } else {
+          setStatus({ 
+            type: 'success', 
+            message: `Check-in confirmado: ${studentToProcess.name} • ${classNames}` 
+          });
+          toast.success(`Check-in realizado: ${classNames}`);
+        }
       } else if (result.alreadyPresentCount > 0) {
         isAlreadyPresent = true;
         setStatus({ type: 'success', message: `Check-in já realizado para ${studentToProcess.name}` });
@@ -611,7 +847,25 @@ export const CheckInTabletView = () => {
         </button>
       </div>
 
-      <div className="absolute top-6 right-6 z-50 flex gap-3">
+      <div className="absolute top-6 right-6 z-50 flex items-center gap-3">
+        <OfflineStatusBanner compact />
+        <PWAInstallButton variant="tablet" showAlwaysIfGuideAvailable={true} />
+        <button 
+          onClick={toggleFullscreen}
+          className="px-3 py-2 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white rounded-xl transition-all border border-white/10 flex items-center gap-1.5 text-xs font-medium cursor-pointer"
+          title={isFullscreen ? "Sair da Tela Cheia" : "Modo Tela Cheia (Ocultar barras e guias do navegador)"}
+        >
+          {isFullscreen ? <Minimize className="w-4 h-4 text-amber-400" /> : <Maximize className="w-4 h-4 text-blue-400" />}
+          <span className="hidden sm:inline">{isFullscreen ? "Sair Tela Cheia" : "Tela Cheia"}</span>
+        </button>
+        <button 
+          onClick={() => setIsIdle(true)}
+          className="px-3 py-2 bg-white/5 hover:bg-white/10 text-white/50 hover:text-emerald-400 rounded-xl transition-all border border-white/10 flex items-center gap-2 text-xs font-medium"
+          title="Ativar Protetor de Tela (Fotos do Treino e Logo GFTeam)"
+        >
+          <Sparkles className="w-4 h-4 text-emerald-400" />
+          <span className="hidden sm:inline">Protetor</span>
+        </button>
         <button 
           onClick={() => window.location.reload()}
           className="p-2 bg-white/5 hover:bg-white/10 text-white/40 hover:text-white rounded-xl transition-all border border-white/10"
@@ -638,8 +892,24 @@ export const CheckInTabletView = () => {
               Gfteam <span className="text-gray-400 font-light not-italic">Limeira</span>
             </h1>
             <div className="text-emerald-500 font-mono text-xl font-bold tracking-widest">
-              {format(currentTime, 'HH:mm:ss')}
+              {formatSafeTime(currentTime, '--:--:--', 'HH:mm:ss')}
             </div>
+            {pendingCount > 0 && (
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold animate-in fade-in">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                <span>{pendingCount} {pendingCount === 1 ? 'check-in na fila offline' : 'check-ins na fila offline'}</span>
+                {isOnline && !isQuotaPaused && (
+                  <button 
+                    onClick={() => syncNow()}
+                    disabled={isSyncing}
+                    className="ml-1 p-0.5 hover:bg-amber-500/20 rounded transition-colors text-amber-300"
+                    title="Sincronizar fila agora"
+                  >
+                    <RefreshCw className={cn("w-3 h-3", isSyncing && "animate-spin")} />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -674,7 +944,7 @@ export const CheckInTabletView = () => {
                   <div key={`class-${cls.id}`} className="p-4 bg-white/5 border border-white/10 rounded-2xl flex flex-col gap-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-black uppercase tracking-widest text-gray-500">
-                        {typeof cls.startTime === 'string' ? cls.startTime : format(cls.startTime.toDate ? cls.startTime.toDate() : new Date(cls.startTime), 'HH:mm')}
+                        {formatSafeTime(cls.startTime)}
                       </span>
                       <span className={cn("text-[10px] font-bold uppercase", status.color)}>
                         {status.label}
@@ -759,11 +1029,18 @@ export const CheckInTabletView = () => {
                         )}
                       >
                         <div className="flex flex-col">
-                          <span className="text-white font-bold text-sm uppercase italic">{checkIn.studentName}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-white font-bold text-sm uppercase italic">{checkIn.studentName}</span>
+                            {checkIn.isOfflineQueued && (
+                              <span className="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                                Na fila offline
+                              </span>
+                            )}
+                          </div>
                           <span className="text-[10px] text-gray-500 font-medium uppercase tracking-widest">{checkIn.className}</span>
                         </div>
-                        <div className="text-emerald-500 font-mono text-xs font-bold">
-                          {checkIn.time ? format(checkIn.time.toDate ? checkIn.time.toDate() : new Date(checkIn.time), 'HH:mm') : '--:--'}
+                        <div className={cn("font-mono text-xs font-bold", checkIn.isOfflineQueued ? "text-amber-400" : "text-emerald-500")}>
+                          {formatSafeTime(checkIn.time)}
                         </div>
                       </div>
                     ))}
@@ -1068,7 +1345,7 @@ export const CheckInTabletView = () => {
                     >
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-[10px] font-black uppercase text-gray-500 tracking-widest">
-                          {typeof cls.startTime === 'string' ? cls.startTime : format(new Date(cls.startTime.seconds * 1000), 'HH:mm')}
+                          {formatSafeTime(cls.startTime)}
                         </span>
                         <div className="flex items-center gap-3">
                           {alreadyCheckedIn && (
@@ -1164,6 +1441,25 @@ export const CheckInTabletView = () => {
               </div>
             </motion.div>
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* Idle Screensaver Overlay (Training Photos + GFTeam Logo + Auto-wake on Camera) */}
+      <AnimatePresence>
+        {isIdle && (
+          <TabletScreensaver
+            onWakeUp={() => {
+              lastActivityRef.current = Date.now();
+              setIsIdle(false);
+            }}
+            settings={settings}
+            gymInfo={gymInfo}
+            nextClass={nextClass}
+            currentClass={currentClass}
+            idleTimeoutSeconds={idleTimeoutSeconds}
+            onUpdateTimeout={handleUpdateTimeout}
+            onSaveTrainingPhotos={handleSaveTrainingPhotos}
+          />
         )}
       </AnimatePresence>
     </div>

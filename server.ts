@@ -109,6 +109,20 @@ async function startServer() {
     });
   });
 
+  // Explicitly serve Service Worker and Manifest with authoritative PWA headers
+  app.get("/sw.js", (req, res) => {
+    res.setHeader("Content-Type", "text/javascript");
+    res.setHeader("Service-Worker-Allowed", "/");
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.resolve(process.cwd(), "public", "sw.js"));
+  });
+
+  app.get(["/manifest.json", "/manifest.webmanifest"], (req, res) => {
+    res.setHeader("Content-Type", "application/manifest+json");
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(path.resolve(process.cwd(), "public", "manifest.json"));
+  });
+
   // API for Administrative User Creation
   app.post("/api/admin/users/create", verifyAdmin, async (req: any, res) => {
     try {

@@ -42,7 +42,7 @@ import { useBelts } from '../../application/hooks/useBelts';
 import { usePlans } from '../../application/hooks/usePlans';
 import { StatCard } from '../ui/StatCard';
 import { GraduationSuggestions } from './GraduationSuggestions';
-import { formatCurrency, cn, normalizeBeltName } from '../../utils/formatters';
+import { formatCurrency, cn, normalizeBeltName, parseSafeDate, safeFormatDate } from '../../utils/formatters';
 
 interface DashboardViewProps {
   onNavigate: (tab: string) => void;
@@ -194,7 +194,8 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
     // 1. Birthdays of the week
     const weekBdays = validStudentsWithBday.filter((s: any) => {
       try {
-        const birthDate = parseISO(s.birthDate);
+        const birthDate = parseSafeDate(s.birthDate);
+        if (!birthDate) return false;
         const thisYearBday = setYear(birthDate, now.getFullYear());
         const nextYearBday = setYear(birthDate, now.getFullYear() + 1);
         const lastYearBday = setYear(birthDate, now.getFullYear() - 1);
@@ -206,8 +207,8 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
         return false;
       }
     }).sort((a, b) => {
-      const partsA = a.birthDate.split('-');
-      const partsB = b.birthDate.split('-');
+      const partsA = typeof a.birthDate === 'string' ? a.birthDate.split('-') : [];
+      const partsB = typeof b.birthDate === 'string' ? b.birthDate.split('-') : [];
       const dayA = parseInt(partsA[2] || '0', 10);
       const monthA = parseInt(partsA[1] || '0', 10);
       const dayB = parseInt(partsB[2] || '0', 10);
@@ -220,15 +221,23 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
     // 2. Birthdays of the entire month
     const monthBdays = validStudentsWithBday.filter((s: any) => {
       try {
-        const parts = s.birthDate.split('-');
-        const month = parseInt(parts[1] || '0', 10);
-        return month === currentMonthNum;
+        if (!s.birthDate) return false;
+        const bDate = parseSafeDate(s.birthDate);
+        if (bDate) {
+          return (bDate.getMonth() + 1) === currentMonthNum;
+        }
+        if (typeof s.birthDate === 'string') {
+          const parts = s.birthDate.split('-');
+          const month = parseInt(parts[1] || '0', 10);
+          return month === currentMonthNum;
+        }
+        return false;
       } catch (e) {
         return false;
       }
     }).sort((a, b) => {
-      const partsA = a.birthDate.split('-');
-      const partsB = b.birthDate.split('-');
+      const partsA = typeof a.birthDate === 'string' ? a.birthDate.split('-') : [];
+      const partsB = typeof b.birthDate === 'string' ? b.birthDate.split('-') : [];
       const dayA = parseInt(partsA[2] || '0', 10);
       const dayB = parseInt(partsB[2] || '0', 10);
       return dayA - dayB;
@@ -249,12 +258,20 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
     const presence = last7Days.map(day => {
       const dayCheckins = checkIns.filter(c => {
         if (!c.time) return false;
-        const cDate = c.time.toDate ? c.time.toDate() : new Date(c.time);
-        return format(cDate, 'yyyy-MM-dd') === day;
+        const cDate = parseSafeDate(c.time);
+        if (!cDate) return false;
+        try {
+          return format(cDate, 'yyyy-MM-dd') === day;
+        } catch {
+          return false;
+        }
       });
 
+      const [y, m, dNum] = day.split('-').map(Number);
+      const dayObj = new Date(y, m - 1, dNum);
+
       return {
-        day: format(new Date(day), 'EEE', { locale: ptBR }),
+        day: safeFormatDate(dayObj, format, 'EEE', { locale: ptBR }, day),
         bjj: dayCheckins.filter(c => c.modality === 'Jiu-Jitsu' || !c.modality).length,
         muayThai: dayCheckins.filter(c => c.modality === 'Muay Thai').length,
         count: dayCheckins.length
@@ -443,7 +460,7 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                         <div className="ml-3">
                           <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{cls.name}</h4>
                           <p className="text-[10px] text-zinc-400 font-medium uppercase tracking-tighter">
-                            {cls.dayOfWeek} • {typeof cls.startTime === 'string' ? cls.startTime : (cls.startTime ? format(cls.startTime.toDate ? cls.startTime.toDate() : new Date(cls.startTime), 'HH:mm') : '')}
+                            {cls.dayOfWeek} • {typeof cls.startTime === 'string' ? cls.startTime : safeFormatDate(cls.startTime, format, 'HH:mm', undefined, '')}
                           </p>
                         </div>
                       </div>
@@ -543,20 +560,16 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                   }
 
                   return currentList.map(student => {
-                    let bdayDate = new Date();
-                    try {
-                      bdayDate = parseISO(student.birthDate);
-                    } catch (e) {
-                      // fallback
-                    }
-
-                    const isToday = format(now, 'MM-dd') === format(bdayDate, 'MM-dd');
+                    const bdayDate = parseSafeDate(student.birthDate);
+                    const isToday = bdayDate ? safeFormatDate(now, format, 'MM-dd') === safeFormatDate(bdayDate, format, 'MM-dd') : false;
                     let isThisWeek = false;
-                    try {
-                      const thisYearBday = setYear(bdayDate, now.getFullYear());
-                      isThisWeek = isWithinInterval(thisYearBday, { start: weekStart, end: weekEnd });
-                    } catch (e) {
-                      isThisWeek = false;
+                    if (bdayDate) {
+                      try {
+                        const thisYearBday = setYear(bdayDate, now.getFullYear());
+                        isThisWeek = isWithinInterval(thisYearBday, { start: weekStart, end: weekEnd });
+                      } catch (e) {
+                        isThisWeek = false;
+                      }
                     }
 
                     return (
@@ -579,14 +592,14 @@ export const DashboardView = ({ onNavigate }: DashboardViewProps) => {
                           {student.photoUrl ? (
                             <img src={student.photoUrl} alt={student.name} className="w-full h-full object-cover rounded-2xl" />
                           ) : (
-                            student.name.charAt(0)
+                            student.name?.charAt(0) || '?'
                           )}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between gap-1">
                             <p className="text-xs font-bold text-zinc-900 dark:text-white truncate">{student.name}</p>
                             <p className="text-[10px] font-black text-zinc-400 uppercase shrink-0">
-                              {format(bdayDate, "dd/MM")}
+                              {bdayDate ? safeFormatDate(bdayDate, format, "dd/MM", undefined, '--/--') : '--/--'}
                             </p>
                           </div>
                           <p className={cn(

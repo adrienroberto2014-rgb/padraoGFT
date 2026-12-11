@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Award, TrendingUp, Clock, CheckCircle2, ChevronRight } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { cn } from '../../utils/formatters';
+import { cn, parseSafeDate } from '../../utils/formatters';
 
 interface GraduationSuggestionsProps {
   students: any[];
@@ -20,9 +20,9 @@ export const GraduationSuggestions = ({ students, checkIns, belts }: GraduationS
       
       // Calculate time in current rank (using joinDate if lastGraduation is missing)
       const startTimestamp = student.lastGraduationDate || student.joinDate;
-      if (!startTimestamp?.seconds) return null;
+      const startDate = parseSafeDate(startTimestamp);
+      if (!startDate) return null;
       
-      const startDate = new Date(startTimestamp.seconds * 1000);
       const monthsInRank = (new Date().getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24 * 30.44);
       
       let progress = 0;
