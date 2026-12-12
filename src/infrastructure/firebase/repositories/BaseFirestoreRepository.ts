@@ -62,7 +62,7 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
       }
       const q = query(collection(this.db, this.collectionName), ...finalConstraints);
       const snapshot = await getDocs(q);
-      return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as T));
+      return snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as T));
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, this.collectionName);
       return [];
@@ -81,7 +81,7 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
         return null;
       }
 
-      return { id: snapshot.id, ...data } as T;
+      return { ...data, id: snapshot.id } as T;
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, `${this.collectionName}/${id}`);
       return null;
@@ -139,7 +139,7 @@ export abstract class BaseFirestoreRepository<T extends { id: string }> {
     }
     const q = query(collection(this.db, this.collectionName), ...finalConstraints);
     return onSnapshot(q, (snapshot) => {
-      callback(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as T)));
+      callback(snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id } as T)));
     }, (error) => {
       handleFirestoreError(error, OperationType.GET, this.collectionName);
     });

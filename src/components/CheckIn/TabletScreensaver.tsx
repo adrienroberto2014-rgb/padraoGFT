@@ -17,12 +17,18 @@ import {
   RotateCcw,
   Plus,
   Link2,
-  Cloud
+  Cloud,
+  FolderSync
 } from 'lucide-react';
 import { Logo } from '../ui/Logo';
 import { cn } from '../../utils/formatters';
 import { compressImage } from '../../utils/imageCompressor';
 import { parseGoogleDriveUrl } from '../../utils/googleDriveHelper';
+import {
+  getDriveAccessToken,
+  fetchDriveImageBlobUrl,
+  listDriveFolderImages
+} from '../../services/googleDriveService';
 import toast from 'react-hot-toast';
 
 // Curated high-resolution martial arts training photos
@@ -36,6 +42,10 @@ export interface TrainingPhotoItem {
   title: string;
   subtitle?: string;
   isCustom?: boolean;
+  driveFileId?: string;
+  thumbnailUrl?: string;
+  isDrive?: boolean;
+  isDriveFolderSync?: boolean;
 }
 
 const DEFAULT_PRESET_PHOTOS: TrainingPhotoItem[] = [
@@ -180,6 +190,8 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
       list.push({
         type: 'photo',
         image: customPhotos[0].url,
+        thumbnailUrl: customPhotos[0].thumbnailUrl,
+        driveFileId: customPhotos[0].driveFileId,
         title: customPhotos[0].title || 'Nosso Treino no Tatame',
         subtitle: gymInfo?.name || 'GFTeam Limeira'
       });
@@ -206,6 +218,8 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
         list.push({
           type: 'photo',
           image: photo.url,
+          thumbnailUrl: photo.thumbnailUrl,
+          driveFileId: photo.driveFileId,
           title: photo.title || 'Família GFTeam no Tatame',
           subtitle: gymInfo?.name || 'GFTeam Limeira'
         });
@@ -223,6 +237,13 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
 
     return list;
   }, [customPhotos, gymInfo?.name]);
+
+  // Keep slide index valid when photo list changes
+  useEffect(() => {
+    if (currentSlideIndex >= slides.length) {
+      setCurrentSlideIndex(0);
+    }
+  }, [slides.length, currentSlideIndex]);
 
   // Clock timer
   useEffect(() => {
@@ -341,17 +362,47 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
     if (!driveUrlInput.trim()) return;
 
     const parsed = parseGoogleDriveUrl(driveUrlInput.trim());
-    if (!parsed.directUrl) {
-      toast.error("Link inválido.");
+    if (!parsed.isValid || !parsed.directUrl) {
+      toast.error(parsed.error || "Link inválido.");
+      return;
+    }
+
+    if (parsed.isFolder && parsed.fileId) {
+      const token = getDriveAccessToken();
+      if (!token) {
+        toast.error("Para sincronizar uma pasta inteira automaticamente, vá em Configurações > Identidade & Protetor e conecte sua conta Google Drive.");
+        return;
+      }
+      const toastId = toast.loading("Sincronizando fotos da pasta do Drive...");
+      try {
+        const driveImages = await listDriveFolderImages(parsed.fileId, token);
+        const nonFolder = customPhotos.filter(p => !p.isDriveFolderSync);
+        const updated = [...driveImages, ...nonFolder];
+        setCustomPhotos(updated);
+        try {
+          localStorage.setItem('tablet_custom_photos', JSON.stringify(updated));
+        } catch {}
+        if (onSaveTrainingPhotos) {
+          await onSaveTrainingPhotos(updated);
+        }
+        toast.success(`${driveImages.length} foto(s) sincronizada(s) da pasta!`, { id: toastId });
+        setDriveUrlInput('');
+        setDriveTitleInput('');
+        setIsDriveLinkModalOpen(false);
+      } catch (err: any) {
+        toast.error(err?.message || "Erro ao sincronizar pasta do Drive.", { id: toastId });
+      }
       return;
     }
 
     const newItem: TrainingPhotoItem = {
       id: `drive_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      url: parsed.directUrl,
+      url: parsed.directImageUrl || parsed.directUrl,
+      driveFileId: parsed.fileId,
       title: driveTitleInput.trim() || 'Foto do Treino (Drive)',
       subtitle: parsed.isDrive ? 'Google Drive Cloud' : 'Link Web',
-      isCustom: true
+      isCustom: true,
+      isDrive: parsed.isDrive
     };
 
     const updated = [...customPhotos, newItem];
@@ -375,6 +426,27 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
 
   const currentSlide = slides[currentSlideIndex] || slides[0];
   const currentQuote = MOTIVATIONAL_QUOTES[currentQuoteIndex];
+  const [fallbackSlideSrc, setFallbackSlideSrc] = useState<Record<string, string>>({});
+
+  const activeSlideImageSrc = useMemo(() => {
+    if (!currentSlide?.image) return '';
+    return fallbackSlideSrc[currentSlide.image] || currentSlide.image;
+  }, [currentSlide?.image, fallbackSlideSrc]);
+
+  const handleSlideImageError = async () => {
+    if (!currentSlide?.image) return;
+    if (currentSlide.thumbnailUrl && fallbackSlideSrc[currentSlide.image] !== currentSlide.thumbnailUrl && !fallbackSlideSrc[currentSlide.image]) {
+      setFallbackSlideSrc(prev => ({ ...prev, [currentSlide.image]: currentSlide.thumbnailUrl }));
+      return;
+    }
+    const token = getDriveAccessToken();
+    if (token && currentSlide.driveFileId) {
+      const blobUrl = await fetchDriveImageBlobUrl(currentSlide.driveFileId, token);
+      if (blobUrl) {
+        setFallbackSlideSrc(prev => ({ ...prev, [currentSlide.image]: blobUrl }));
+      }
+    }
+  };
 
   return (
     <div 
@@ -385,7 +457,7 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
       {/* Background Slideshow with Crossfade & Ken Burns Zoom */}
       <div className="absolute inset-0 z-0 overflow-hidden">
         <AnimatePresence mode="wait">
-          {currentSlide.type === 'photo' && currentSlide.image ? (
+          {currentSlide.type === 'photo' && activeSlideImageSrc ? (
             <motion.div
               key={`slide-${currentSlideIndex}`}
               initial={{ opacity: 0, scale: 1.05 }}
@@ -395,8 +467,9 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
               className="absolute inset-0"
             >
               <img 
-                src={currentSlide.image} 
+                src={activeSlideImageSrc} 
                 alt={currentSlide.title} 
+                onError={handleSlideImageError}
                 className="w-full h-full object-cover object-center filter brightness-[0.55] contrast-[1.12]" 
               />
             </motion.div>
@@ -702,6 +775,25 @@ export const TabletScreensaver: React.FC<TabletScreensaverProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {settings?.driveFolderConfig?.folderId && (
+                    <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/25 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FolderSync className="w-4 h-4 text-blue-400 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            Pasta Automatizada: {settings.driveFolderConfig.folderName || 'Google Drive'}
+                          </p>
+                          <p className="text-[11px] text-white/60">
+                            {settings.driveFolderConfig.photoCount ?? 0} foto(s) sincronizada(s) via Google Drive
+                          </p>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold shrink-0">
+                        Ativa
+                      </span>
+                    </div>
+                  )}
 
                   {/* Modal de Inserir Link do Google Drive / Web */}
                   {isDriveLinkModalOpen && (

@@ -31,7 +31,6 @@ import { OfflineStorageService } from '../../services/offlineStorageService';
 import { Logo } from '../ui/Logo';
 import { OfflineStatusBanner } from '../ui/OfflineStatusBanner';
 import { TabletScreensaver } from './TabletScreensaver';
-import { PWAInstallButton } from '../PWA/PWAInstallButton';
 import { cn, getSafeClassDate } from '../../utils/formatters';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
@@ -104,13 +103,18 @@ export const CheckInTabletView = () => {
   const [gympassToken, setGympassToken] = useState("");
   const [isValidatingGympass, setIsValidatingGympass] = useState(false);
   const videoRef = React.useRef<HTMLVideoElement>(null);
+  const activeStreamRef = React.useRef<MediaStream | null>(null);
+  const facialSessionRef = React.useRef<number>(0);
   const faceMatcherRef = React.useRef<faceapi.FaceMatcher | null>(null);
-  const detectionIntervalRef = React.useRef<any>(null);
+  const detectionTimeoutRef = React.useRef<any>(null);
   const lastCheckedInWithFacialRef = React.useRef<Record<string, number>>({});
   const consecutiveMatchesRef = React.useRef<{ studentId: string; count: number }>({ studentId: '', count: 0 });
   const isProcessingFacialRef = React.useRef(false);
   const isClassModalOpenRef = React.useRef(false);
   const studentsRef = React.useRef(students);
+  const modeRef = React.useRef(mode);
+  const [cameraReady, setCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   // Idle / Screensaver State
   const [isIdle, setIsIdle] = useState(false);
@@ -222,6 +226,10 @@ export const CheckInTabletView = () => {
   }, [students]);
 
   useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
     isClassModalOpenRef.current = isClassModalOpen;
     if (!isClassModalOpen && mode === 'facial') {
       setTimeout(() => {
@@ -320,6 +328,43 @@ export const CheckInTabletView = () => {
     setRecentCheckIns(sorted);
   }, [sessionCheckIns, initialCheckIns, pendingCount, tenantId]);
 
+  // Build or refresh FaceMatcher reactively whenever students load/change without interrupting the camera
+  useEffect(() => {
+    const activeStudents = (students || []).filter((s: any) => s.status === 'Active');
+    const studentsWithFace = activeStudents.filter((s: any) => s.faceDescriptor);
+
+    if (studentsWithFace.length === 0) {
+      faceMatcherRef.current = null;
+      return;
+    }
+
+    const labeledDescriptors = studentsWithFace.map((s: any) => {
+      try {
+        let descriptorArray: any;
+        if (typeof s.faceDescriptor === 'string') {
+          descriptorArray = JSON.parse(s.faceDescriptor);
+        } else {
+          descriptorArray = Array.isArray(s.faceDescriptor)
+            ? s.faceDescriptor
+            : Object.values(s.faceDescriptor);
+        }
+
+        const cleanDescriptor = (Array.isArray(descriptorArray) ? descriptorArray : [])
+          .map((v: any) => Number(v))
+          .filter((v: number) => !isNaN(v));
+
+        if (cleanDescriptor.length !== 128) return null;
+        return new faceapi.LabeledFaceDescriptors(s.id, [new Float32Array(cleanDescriptor)]);
+      } catch {
+        return null;
+      }
+    }).filter((d): d is faceapi.LabeledFaceDescriptors => d !== null);
+
+    faceMatcherRef.current = labeledDescriptors.length > 0
+      ? createFaceMatcher(labeledDescriptors)
+      : null;
+  }, [students]);
+
   useEffect(() => {
     if (mode === 'facial') {
       startFacialRecognition();
@@ -329,173 +374,188 @@ export const CheckInTabletView = () => {
     return () => stopFacialRecognition();
   }, [mode]);
 
+  const stopCameraStream = () => {
+    if (activeStreamRef.current) {
+      activeStreamRef.current.getTracks().forEach(track => {
+        try { track.stop(); } catch {}
+      });
+      activeStreamRef.current = null;
+    }
+    if (videoRef.current?.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => {
+        try { track.stop(); } catch {}
+      });
+      videoRef.current.srcObject = null;
+    }
+    setCameraReady(false);
+  };
+
+  const requestTabletCamera = async (): Promise<MediaStream> => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      const insecureErr: any = new Error('Acesso à câmera indisponível neste navegador ou conexão não segura (HTTPS obrigatório).');
+      insecureErr.name = 'InsecureContextError';
+      throw insecureErr;
+    }
+
+    // Progressive fallback chain optimized for Android/iOS tablets (portrait & landscape)
+    const constraintsList: MediaStreamConstraints[] = [
+      { video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+      { video: { facingMode: 'user' }, audio: false },
+      { video: true, audio: false }
+    ];
+
+    let lastError: any = null;
+    for (const constraints of constraintsList) {
+      try {
+        return await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err: any) {
+        lastError = err;
+        // Stop retrying if user explicitly denied permission or camera hardware is missing
+        if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
+          throw err;
+        }
+        console.warn('Camera constraint fallback:', constraints, err?.name || err?.message);
+      }
+    }
+    throw lastError || new Error('Não foi possível acessar a câmera.');
+  };
+
   const startFacialRecognition = async () => {
+    const sessionId = ++facialSessionRef.current;
+    stopCameraStream();
+    if (detectionTimeoutRef.current) {
+      clearTimeout(detectionTimeoutRef.current);
+      detectionTimeoutRef.current = null;
+    }
+
     try {
+      setCameraError(null);
       setIsModelsLoading(true);
       setLoadingStep("Iniciando câmera...");
-      
-      // 1. Request camera FIRST to trigger permission prompt immediately
-      const stream = await navigator.mediaDevices.getUserMedia({ 
-        video: { 
-          facingMode: 'user',
-          width: { ideal: 1280, min: 640 },
-          height: { ideal: 720, min: 480 }
-        } 
-      }).catch(async (err) => {
-        console.warn("Primary camera constraints failed, trying fallback...", err);
-        return await navigator.mediaDevices.getUserMedia({ video: true });
-      });
 
-      // 2. Load models while camera is starting
+      // 1. Open camera immediately and attach to video element so the feed appears right away
+      const stream = await requestTabletCamera();
+
+      // If stopped/unmounted while getUserMedia was awaiting, release hardware immediately!
+      if (facialSessionRef.current !== sessionId || modeRef.current !== 'facial') {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
+      activeStreamRef.current = stream;
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.setAttribute('playsinline', 'true');
+        videoRef.current.muted = true;
+        try {
+          await Promise.race([
+            videoRef.current.play(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error("Video play timeout")), 4000))
+          ]);
+        } catch (playError) {
+          console.warn("Video autoplay warning (will retry on metadata):", playError);
+        }
+      }
+      setCameraReady(true);
+
+      // 2. Load AI models while camera video is already live on screen
       setLoadingStep("Carregando Inteligência Artificial...");
       try {
         await loadModels();
       } catch (modelError) {
         console.error("Failed to load AI models:", modelError);
         toast.error("Erro ao carregar inteligência artificial. Verifique sua conexão.");
-        setIsModelsLoading(false);
-        setMode('selection');
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      
-      setLoadingStep("Preparando reconhecimento...");
-      
-      // Prepare face matcher
-      const activeStudents = students.filter(s => s.status === 'Active');
-      const studentsWithFace = activeStudents.filter(s => s.faceDescriptor);
-      
-      if (studentsWithFace.length === 0) {
-        toast.error("Nenhum aluno com biometria facial cadastrada.");
-        setIsModelsLoading(false);
-        setMode('selection');
-        // Stop stream if no students
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-
-      const labeledDescriptors = studentsWithFace.map(s => {
-        try {
-          let descriptorArray: any;
-          
-          if (typeof s.faceDescriptor === 'string') {
-            try {
-              descriptorArray = JSON.parse(s.faceDescriptor);
-            } catch (e) {
-              console.error(`Error parsing faceDescriptor string for ${s.name}:`, e);
-              return null;
-            }
-          } else {
-            descriptorArray = Array.isArray(s.faceDescriptor) 
-              ? s.faceDescriptor 
-              : Object.values(s.faceDescriptor);
-          }
-          
-          // Filter only numbers and ensure exactly 128 elements
-          const cleanDescriptor = (Array.isArray(descriptorArray) ? descriptorArray : [])
-            .map(v => Number(v))
-            .filter(v => !isNaN(v));
-
-          if (cleanDescriptor.length !== 128) {
-            console.warn(`Student ${s.name} has invalid descriptor length: ${cleanDescriptor.length}. Expected 128.`);
-            return null;
-          }
-          
-          const descriptor = new Float32Array(cleanDescriptor);
-          return new faceapi.LabeledFaceDescriptors(s.id, [descriptor]);
-        } catch (e) {
-          console.error(`Error processing descriptor for ${s.name}:`, e);
-          return null;
+        if (facialSessionRef.current === sessionId) {
+          setIsModelsLoading(false);
+          setLoadingStep("");
+          setCameraError("Falha ao carregar os modelos de IA facial. Verifique a conexão de internet do tablet.");
         }
-      }).filter((d): d is faceapi.LabeledFaceDescriptors => d !== null);
-
-      if (labeledDescriptors.length > 0) {
-        faceMatcherRef.current = createFaceMatcher(labeledDescriptors);
-      } else {
-        toast.error("Erro ao processar dados faciais.");
-        setIsModelsLoading(false);
-        setMode('selection');
-        stream.getTracks().forEach(track => track.stop());
         return;
       }
 
-      // Final step: Attach stream to video element
-      if (videoRef.current) {
-        try {
-          videoRef.current.srcObject = stream;
-          await Promise.race([
-            videoRef.current.play(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error("Video play timeout")), 5000))
-          ]);
-        } catch (playError) {
-          console.warn("Video play failed, but continuing...", playError);
-        }
+      if (facialSessionRef.current !== sessionId || modeRef.current !== 'facial') {
+        return;
       }
-      
+
       setIsModelsLoading(false);
       setLoadingStep("");
-      
-      // Start detection loop
-      if (detectionIntervalRef.current) clearInterval(detectionIntervalRef.current);
-      isProcessingFacialRef.current = false; // Reset on start
-      detectionIntervalRef.current = setInterval(async () => {
-        if (videoRef.current && faceMatcherRef.current && mode === 'facial' && !isProcessingFacialRef.current && !isClassModalOpenRef.current) {
+
+      // 3. Sequential detection loop (prevents overlapping TensorFlow calls on tablet CPUs)
+      isProcessingFacialRef.current = false;
+
+      const runDetectionCycle = async () => {
+        if (facialSessionRef.current !== sessionId || modeRef.current !== 'facial') {
+          return;
+        }
+
+        const videoEl = videoRef.current;
+        if (
+          videoEl &&
+          videoEl.readyState >= 2 &&
+          videoEl.videoWidth > 0 &&
+          !isProcessingFacialRef.current &&
+          !isClassModalOpenRef.current
+        ) {
           try {
             setIsScanning(true);
-            const detection = await getFaceDescriptor(videoRef.current);
+            const detection = await getFaceDescriptor(videoEl);
+
+            if (facialSessionRef.current !== sessionId || modeRef.current !== 'facial') {
+              return;
+            }
+
             if (detection && detection.descriptor) {
-              // Student or person appeared in front of the tablet camera: wake up automatically!
+              // Any person appeared in front of the tablet camera: wake up screensaver automatically!
               lastActivityRef.current = Date.now();
               if (isIdleRef.current) {
                 setIsIdle(false);
               }
 
-              // Safety check: ensure detection descriptor is also 128
-              if (detection.descriptor.length === 128) {
+              if (faceMatcherRef.current && detection.descriptor.length === 128) {
                 const bestMatch = faceMatcherRef.current.findBestMatch(detection.descriptor);
-                
-                // Strict threshold (< 0.44) prevents matching another student
+
                 const isHighConfidence = bestMatch.label !== 'unknown' && bestMatch.distance < 0.38;
                 const isMediumConfidence = bestMatch.label !== 'unknown' && bestMatch.distance < 0.44;
 
                 if (isHighConfidence || isMediumConfidence) {
                   const student = studentsRef.current.find(s => s.id === bestMatch.label);
                   if (student) {
-                    // For medium confidence (0.38 - 0.44), require 2 consecutive detections of the same student
                     if (!isHighConfidence) {
                       if (consecutiveMatchesRef.current.studentId === student.id) {
                         consecutiveMatchesRef.current.count += 1;
                       } else {
                         consecutiveMatchesRef.current = { studentId: student.id, count: 1 };
+                        detectionTimeoutRef.current = setTimeout(runDetectionCycle, 450);
                         return;
                       }
 
                       if (consecutiveMatchesRef.current.count < 2) {
+                        detectionTimeoutRef.current = setTimeout(runDetectionCycle, 450);
                         return;
                       }
                     }
 
-                    // Reset consecutive match tracker on confirmation
                     consecutiveMatchesRef.current = { studentId: '', count: 0 };
 
                     const nowMs = Date.now();
                     const lastCheckMs = lastCheckedInWithFacialRef.current[student.id] || 0;
-                    if (nowMs - lastCheckMs < 10000) { // 10 seconds cooldown
+                    if (nowMs - lastCheckMs < 10000) {
                       setIsScanning(false);
+                      detectionTimeoutRef.current = setTimeout(runDetectionCycle, 550);
                       return;
                     }
 
-                    // Lock processing immediately so we don't trigger scanning while this check-in is pending
                     isProcessingFacialRef.current = true;
                     lastCheckedInWithFacialRef.current[student.id] = nowMs;
                     setIsScanning(false);
 
-                    // Check if it's a Gympass student
                     if (student.gympassId) {
                       try {
                         toast.loading("Validando Wellhub (Gympass)...", { id: 'gympass-auto' });
                         const data = await validateGympassById(student.gympassId);
-                        
+
                         if (data.valid) {
                           toast.success("Check-in Wellhub detectado!", { id: 'gympass-auto' });
                           await handleCheckIn(student, undefined, true);
@@ -503,68 +563,74 @@ export const CheckInTabletView = () => {
                           toast.error("Check-in não encontrado no App Wellhub. Faça o check-in no celular primeiro.", { id: 'gympass-auto', duration: 5000 });
                           isProcessingFacialRef.current = false;
                         }
-                      } catch (err) {
+                      } catch {
                         toast.error("Erro ao validar Gympass.", { id: 'gympass-auto' });
                         isProcessingFacialRef.current = false;
                       }
                     } else {
                       await handleCheckIn(student);
                     }
+
+                    if (facialSessionRef.current === sessionId && modeRef.current === 'facial') {
+                      detectionTimeoutRef.current = setTimeout(runDetectionCycle, 700);
+                    }
                     return;
                   }
                 } else {
-                  // Reset consecutive matches if not a match
                   consecutiveMatchesRef.current = { studentId: '', count: 0 };
                 }
-              } else {
-                console.warn("Detected face descriptor has invalid length:", detection.descriptor.length);
               }
             } else {
               consecutiveMatchesRef.current = { studentId: '', count: 0 };
             }
-            setTimeout(() => setIsScanning(false), 200);
           } catch (e) {
             console.error("Detection loop error:", e);
-            setIsScanning(false);
+          } finally {
+            setTimeout(() => setIsScanning(false), 180);
           }
         }
-      }, 500); // Faster detection frequency (500ms)
+
+        if (facialSessionRef.current === sessionId && modeRef.current === 'facial') {
+          detectionTimeoutRef.current = setTimeout(runDetectionCycle, 500);
+        }
+      };
+
+      detectionTimeoutRef.current = setTimeout(runDetectionCycle, 350);
     } catch (error: any) {
+      if (facialSessionRef.current !== sessionId) return;
       console.error("Facial recognition error:", error);
       const errorMessage = error?.message || String(error);
-      
-      if (errorMessage.includes("Permission denied") || errorMessage.includes("NotAllowedError") || error?.name === "NotAllowedError") {
+
+      if (errorMessage.includes("Permission denied") || errorMessage.includes("NotAllowedError") || error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") {
         toast.error("Acesso à câmera negado.");
-        setStatus({ 
-          type: 'error', 
-          message: "Câmera bloqueada. Clique no ícone de cadeado na barra de endereços e mude 'Câmera' para 'Permitir'. Se estiver no modo de visualização, tente abrir o app em uma nova aba." 
-        });
+        setCameraError("Câmera bloqueada nas permissões do navegador. Toque no ícone de cadeado ao lado do endereço e permita o acesso à Câmera.");
       } else if (error?.name === "NotFoundError" || error?.name === "DevicesNotFoundError") {
         toast.error("Nenhuma câmera encontrada neste dispositivo.");
-        setStatus({ type: 'error', message: "Nenhuma câmera detectada. Conecte uma câmera e tente novamente." });
+        setCameraError("Nenhuma câmera detectada neste tablet. Verifique se a câmera frontal está habilitada.");
+      } else if (error?.name === "NotReadableError" || error?.name === "TrackStartError") {
+        toast.error("Câmera em uso por outro aplicativo.");
+        setCameraError("A câmera está ocupada por outro aplicativo ou aba. Feche outros apps que usam a câmera e toque em Tentar Novamente.");
+      } else if (error?.name === "InsecureContextError") {
+        toast.error("Conexão segura (HTTPS) necessária para câmera.");
+        setCameraError(errorMessage);
       } else {
         toast.error(`Erro ao iniciar câmera: ${errorMessage}`);
-        setStatus({ type: 'error', message: `Erro: ${errorMessage}` });
+        setCameraError(`Não foi possível iniciar a câmera (${error?.name || 'Erro'}): ${errorMessage}`);
       }
-      
+
+      setCameraReady(false);
       setIsModelsLoading(false);
-      // Removed timeout to allow user to read and click "Open in New Tab"
+      setLoadingStep("");
     }
   };
 
   const stopFacialRecognition = () => {
-    if (detectionIntervalRef.current) {
-      clearInterval(detectionIntervalRef.current);
-      detectionIntervalRef.current = null;
+    facialSessionRef.current += 1;
+    if (detectionTimeoutRef.current) {
+      clearTimeout(detectionTimeoutRef.current);
+      detectionTimeoutRef.current = null;
     }
-    if (videoRef.current?.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach(track => {
-        track.stop();
-        console.log('Camera track stopped');
-      });
-      videoRef.current.srcObject = null;
-    }
+    stopCameraStream();
   };
 
   const activeAndUpcomingClasses = useMemo(() => {
@@ -849,7 +915,6 @@ export const CheckInTabletView = () => {
 
       <div className="absolute top-6 right-6 z-50 flex items-center gap-3">
         <OfflineStatusBanner compact />
-        <PWAInstallButton variant="tablet" showAlwaysIfGuideAvailable={true} />
         <button 
           onClick={toggleFullscreen}
           className="px-3 py-2 bg-white/5 hover:bg-white/10 text-white/60 hover:text-white rounded-xl transition-all border border-white/10 flex items-center gap-1.5 text-xs font-medium cursor-pointer"
@@ -1158,88 +1223,97 @@ export const CheckInTabletView = () => {
                   playsInline
                   className={cn(
                     "-scale-x-100 w-full h-full object-cover transition-opacity duration-500",
-                    isModelsLoading || status.type === 'error' ? "opacity-0" : "opacity-100"
+                    (!cameraReady || cameraError) ? "opacity-0" : "opacity-100"
                   )}
                 />
 
-                {status.type === 'error' && (status.message.includes("Câmera") || status.message.includes("bloqueada")) && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center gap-6 bg-gray-900/90 z-[60]">
-                    <div className="w-16 h-16 bg-rose-500/20 rounded-full flex items-center justify-center">
-                      <Camera className="w-8 h-8 text-rose-500" />
+                {cameraError && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center p-6 sm:p-8 text-center gap-5 bg-gray-900/95 z-[60] overflow-y-auto">
+                    <div className="w-14 h-14 bg-rose-500/20 rounded-full flex items-center justify-center shrink-0">
+                      <Camera className="w-7 h-7 text-rose-500" />
                     </div>
-                    <div className="space-y-2">
-                      <h4 className="text-white font-bold text-lg">Acesso à Câmera Bloqueado</h4>
-                      <p className="text-gray-400 text-sm leading-relaxed">
-                        Para usar o reconhecimento facial, você precisa permitir o acesso à câmera nas configurações do seu navegador ou abrir o app em uma aba dedicada.
+                    <div className="space-y-1.5">
+                      <h4 className="text-white font-bold text-lg">Problema ao Iniciar a Câmera</h4>
+                      <p className="text-gray-300 text-xs sm:text-sm leading-relaxed max-w-md">
+                        {cameraError}
                       </p>
                     </div>
                     
-                    <div className="bg-white/5 p-4 rounded-xl border border-white/10 w-full text-left space-y-3">
-                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-500">Como resolver:</p>
-                      <ul className="text-xs text-gray-300 space-y-2">
+                    <div className="bg-white/5 p-4 rounded-xl border border-white/10 w-full max-w-md text-left space-y-2">
+                      <p className="text-[10px] font-black uppercase tracking-widest text-emerald-500">Como resolver no Tablet:</p>
+                      <ul className="text-xs text-gray-300 space-y-1.5">
                         <li className="flex gap-2">
                           <span className="text-emerald-500 font-bold">1.</span>
-                          <span>Clique no ícone de <b>cadeado</b> ao lado da URL.</span>
+                          <span>Toque no ícone de <b>cadeado</b> ou <b>configurações</b> ao lado do endereço do site.</span>
                         </li>
                         <li className="flex gap-2">
                           <span className="text-emerald-500 font-bold">2.</span>
-                          <span>Ative a opção <b>Câmera</b>.</span>
+                          <span>Ative a permissão de <b>Câmera</b> como "Permitir".</span>
                         </li>
                         <li className="flex gap-2">
                           <span className="text-emerald-500 font-bold">3.</span>
-                          <span>Se o erro persistir, use o botão <b>Abrir em Nova Aba</b> abaixo.</span>
+                          <span>Certifique-se de que nenhum outro app esteja usando a câmera e toque abaixo.</span>
                         </li>
                       </ul>
                     </div>
 
-                    <div className="flex flex-col w-full gap-3">
+                    <div className="flex flex-col sm:flex-row w-full max-w-md gap-3">
                       <button 
                         onClick={() => {
-                          setStatus({ type: null, message: "" });
+                          setCameraError(null);
                           startFacialRecognition();
                         }}
-                        className="w-full py-3 bg-white text-black font-bold rounded-xl hover:bg-gray-200 transition-all"
+                        className="flex-1 py-3 bg-white text-black font-bold rounded-xl hover:bg-gray-200 transition-all text-sm"
                       >
                         Tentar Novamente
                       </button>
                       <button 
-                        onClick={() => window.open(window.location.href, '_blank')}
-                        className="w-full py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20"
+                        onClick={() => window.location.reload()}
+                        className="flex-1 py-3 bg-emerald-600 text-white font-bold rounded-xl hover:bg-emerald-700 transition-all shadow-lg shadow-emerald-500/20 text-sm"
                       >
-                        Abrir em Nova Aba
+                        Recarregar Sistema
                       </button>
                     </div>
                   </div>
                 )}
 
-                {isModelsLoading && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-6 text-emerald-500 bg-black/80 z-50">
+                {isModelsLoading && !cameraError && (
+                  <div className={cn(
+                    "absolute inset-0 flex flex-col items-center justify-center gap-4 text-emerald-500 z-50 transition-all",
+                    cameraReady ? "bg-black/45 backdrop-blur-[2px]" : "bg-black/85"
+                  )}>
                     <div className="relative">
-                      <RefreshCw className="w-16 h-16 animate-spin" />
+                      <RefreshCw className="w-12 h-12 animate-spin" />
                       <div className="absolute inset-0 flex items-center justify-center">
                         <div className="w-2 h-2 bg-emerald-500 rounded-full animate-ping" />
                       </div>
                     </div>
-                    <div className="space-y-2 text-center">
-                      <p className="font-black animate-pulse uppercase tracking-[0.2em] text-xs">Aguarde um momento</p>
-                      <p className="text-[10px] text-emerald-500/60 font-medium uppercase tracking-widest">{loadingStep}</p>
+                    <div className="space-y-1 text-center px-4">
+                      <p className="font-black animate-pulse uppercase tracking-[0.2em] text-xs">
+                        {cameraReady ? "Câmera Ativa" : "Aguarde um momento"}
+                      </p>
+                      <p className="text-[11px] text-emerald-400 font-medium uppercase tracking-widest">{loadingStep}</p>
                     </div>
                     <button 
                       onClick={() => setMode('selection')}
-                      className="mt-4 px-6 py-2 bg-white/10 hover:bg-white/20 text-white text-[10px] font-black uppercase tracking-widest rounded-full transition-all"
+                      className="mt-2 px-5 py-2 bg-white/10 hover:bg-white/20 text-white text-[10px] font-black uppercase tracking-widest rounded-full transition-all"
                     >
                       Cancelar
                     </button>
                   </div>
                 )}
+
+                {cameraReady && !isModelsLoading && !cameraError && !studentsLoading && !faceMatcherRef.current && (
+                  <div className="absolute top-3 left-3 right-3 z-40 px-3 py-2 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-300 text-xs font-semibold backdrop-blur-md">
+                    Câmera ativa. Nenhum aluno possui biometria facial cadastrada ainda.
+                  </div>
+                )}
+
                 <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                  {/* Circular Overlay Mask */}
-                  <div className="absolute inset-0 bg-black/40" style={{ clipPath: 'path("M0,0 H1920 V1080 H0 Z M960,540 m-240,0 a240,240 0 1,0 480,0 a240,240 0 1,0 -480,0")' }}></div>
-                  
                   {/* Responsive Circle Frame */}
                   <div className={cn(
-                    "w-[min(80%,480px)] aspect-square rounded-full border-2 relative transition-all duration-500",
-                    isScanning ? "border-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.4)]" : "border-emerald-500/30"
+                    "w-[min(72%,320px)] sm:w-[min(65%,360px)] aspect-square rounded-full border-2 relative transition-all duration-500 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]",
+                    isScanning ? "border-emerald-500 shadow-[0_0_30px_rgba(16,185,129,0.4),0_0_0_9999px_rgba(0,0,0,0.35)]" : "border-emerald-500/40"
                   )}>
                     {/* Animated Scanning Ring */}
                     {isScanning && (

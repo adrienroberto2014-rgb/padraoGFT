@@ -318,9 +318,11 @@
       "type": "object",
       "properties": {
         "name": { "type": "string", "description": "Name of the academy" },
-        "plan": { "type": "string", "enum": ["free", "pro", "enterprise"], "description": "Subscription plan" },
-        "status": { "type": "string", "enum": ["active", "inactive", "pending"], "description": "Tenant status" },
+        "plan": { "type": "string", "enum": ["free", "basic", "pro", "enterprise"], "description": "Subscription plan" },
+        "status": { "type": "string", "enum": ["active", "inactive", "pending", "blocked"], "description": "Tenant status" },
         "slug": { "type": "string", "description": "Unique URL slug" },
+        "websiteBuilderEnabled": { "type": "boolean", "description": "Whether the Website Builder module is enabled by Super Admin" },
+        "customDomain": { "type": "string", "description": "Custom domain assigned to the academy" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation date" }
       },
       "required": ["name", "plan", "status"]
@@ -362,6 +364,8 @@
         "ownerEmail": { "type": "string", "format": "email", "description": "Email of the academy owner" },
         "status": { "type": "string", "enum": ["active", "blocked", "pending"], "description": "License status" },
         "plan": { "type": "string", "enum": ["basic", "pro", "enterprise"], "description": "License plan" },
+        "websiteBuilderEnabled": { "type": "boolean", "description": "Whether Super Admin enabled the Website Builder for this academy" },
+        "customDomain": { "type": "string", "description": "Custom domain pointing to this academy site and portal" },
         "expiresAt": { "type": "string", "format": "date-time", "description": "Expiration date" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation date" },
         "externalFirebaseConfig": {
@@ -414,6 +418,78 @@
         "tenantId": { "type": "string", "description": "Tenant ID" }
       },
       "required": ["studentId", "classId", "tenantId"]
+    },
+    "academy_site": {
+      "title": "AcademySite",
+      "description": "Public website configuration and content built by an academy according to its plan",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "maxLength": 100, "pattern": "^[a-zA-Z0-9_\\-]+$", "description": "Unique URL slug for the academy site" },
+        "tenantId": { "type": "string", "maxLength": 128, "description": "Tenant ID of the academy" },
+        "plan": { "type": "string", "enum": ["basic", "pro", "enterprise"], "description": "Subscription plan governing website features" },
+        "published": { "type": "boolean", "description": "Whether the website is publicly accessible" },
+        "templateId": { "type": "string", "enum": ["classic", "urban_dark", "arena_pro", "editorial_elite"], "description": "Active website design template" },
+        "theme": { "type": "object", "description": "Visual theme colors, surface mode, and typography" },
+        "identity": { "type": "object", "description": "Academy brand info, contact details, WhatsApp, and social links" },
+        "hero": { "type": "object", "description": "Hero banner copy, CTA labels, and cover photo" },
+        "about": { "type": "object", "description": "Academy story, methodology highlights, and metrics" },
+        "sections": { "type": "array", "description": "Ordered list of enabled website sections" },
+        "modalities": { "type": "array", "description": "Martial arts modalities and programs offered" },
+        "schedulePreview": { "type": "array", "description": "Public weekly schedule entries" },
+        "instructors": { "type": "array", "description": "Featured academy instructors" },
+        "plans": { "type": "array", "description": "Public membership plans" },
+        "gallery": { "type": "array", "description": "Academy photo gallery items" },
+        "testimonials": { "type": "array", "description": "Student testimonials" },
+        "faqs": { "type": "array", "description": "Frequently asked questions" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["slug", "tenantId", "plan", "published", "templateId"]
+    },
+    "website_lead": {
+      "title": "WebsiteLead",
+      "description": "Trial class or contact inquiry submitted from an academy public website",
+      "type": "object",
+      "properties": {
+        "siteSlug": { "type": "string", "maxLength": 100, "description": "Slug of the academy site where lead was submitted" },
+        "tenantId": { "type": "string", "maxLength": 128, "description": "Tenant ID of the academy" },
+        "name": { "type": "string", "maxLength": 120, "description": "Visitor full name" },
+        "phone": { "type": "string", "maxLength": 40, "description": "Visitor phone or WhatsApp" },
+        "email": { "type": "string", "format": "email", "maxLength": 160, "description": "Visitor email" },
+        "interest": { "type": "string", "maxLength": 120, "description": "Selected modality or plan interest" },
+        "message": { "type": "string", "maxLength": 1000, "description": "Visitor message" },
+        "status": { "type": "string", "enum": ["new", "contacted", "scheduled", "archived"], "description": "Lead follow-up status" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Submission timestamp" }
+      },
+      "required": ["siteSlug", "tenantId", "name", "phone", "status", "createdAt"]
+    },
+    "domain_mapping": {
+      "title": "DomainMapping",
+      "description": "Public hostname to academy slug and tenant mapping for custom domain access",
+      "type": "object",
+      "properties": {
+        "domain": { "type": "string", "maxLength": 160, "pattern": "^[a-z0-9.\\-]+$", "description": "Normalized hostname without protocol or www" },
+        "siteSlug": { "type": "string", "maxLength": 100, "description": "Target academy website slug" },
+        "tenantId": { "type": "string", "maxLength": 128, "description": "Target academy tenantId" },
+        "academyName": { "type": "string", "maxLength": 200, "description": "Academy display name" },
+        "published": { "type": "boolean", "description": "Whether the academy website is published" },
+        "websiteBuilderEnabled": { "type": "boolean", "description": "Whether the Website Builder is active for this academy" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last sync timestamp" }
+      },
+      "required": ["domain", "siteSlug", "tenantId", "academyName", "published", "websiteBuilderEnabled", "updatedAt"]
+    },
+    "super_admin": {
+      "title": "Super Admin",
+      "description": "Platform Super Admin user configured inside the CMS",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160, "description": "Lowercase email of the Super Admin user" },
+        "name": { "type": "string", "maxLength": 120, "description": "Display name of the Super Admin user" },
+        "active": { "type": "boolean", "description": "Whether Super Admin access is active" },
+        "addedBy": { "type": "string", "maxLength": 160, "description": "Email of the Super Admin who added this user" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp" }
+      },
+      "required": ["email", "name", "active"]
     }
   },
   "firestore": {
@@ -512,6 +588,22 @@
     "/checkins/{checkinId}": {
       "schema": "checkin",
       "description": "Student check-in and attendance events"
+    },
+    "/academy_sites/{siteSlug}": {
+      "schema": "academy_site",
+      "description": "Published and draft websites created by academies"
+    },
+    "/website_leads/{leadId}": {
+      "schema": "website_lead",
+      "description": "Trial class and contact leads captured from public academy websites"
+    },
+    "/domain_mappings/{domainKey}": {
+      "schema": "domain_mapping",
+      "description": "Custom domain routing entries mapping client hostnames to academy site and tenant"
+    },
+    "/super_admins/{adminEmail}": {
+      "schema": "super_admin",
+      "description": "Super Admin accounts managed through the CMS"
     }
   }
 }

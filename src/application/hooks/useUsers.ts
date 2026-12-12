@@ -24,7 +24,7 @@ export const useUsers = (subscribe: boolean = true, filters?: UserFilters) => {
     }, filters);
 
     return () => unsubscribe();
-  }, [repository, subscribe, JSON.stringify(filters)]);
+  }, [repository, subscribe, user?.uid, JSON.stringify(filters)]);
 
   const updateUser = async (id: string, data: Partial<User>) => {
     if (!repository) throw new Error("Repository not initialized");

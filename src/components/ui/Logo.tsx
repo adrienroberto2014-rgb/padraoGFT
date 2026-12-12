@@ -17,8 +17,8 @@ export const Logo = ({ className, settings, size = "md", customSrc }: LogoProps)
   const [fallback, setFallback] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   
-  // Priority: customSrc > tenant branding > settings
-  const logoUrl = customSrc || gymInfo?.config?.branding?.logoUrl || settings?.logoUrl;
+  // Priority: customSrc > tenant branding > site logo > settings
+  const logoUrl = customSrc || gymInfo?.config?.branding?.logoUrl || gymInfo?.logoUrl || settings?.logoUrl;
 
   useEffect(() => {
     setError(false);

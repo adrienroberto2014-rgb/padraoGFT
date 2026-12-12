@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { useAuth } from '../../contexts/AuthContext';
+import { collection, onSnapshot } from 'firebase/firestore';
+import { BOOTSTRAP_SUPER_ADMIN_EMAILS, useAuth } from '../../contexts/AuthContext';
 import { useUsers } from '../../application/hooks/useUsers';
 import { useRoles } from '../../application/hooks/useRoles';
 import { useStudents } from '../../application/hooks/useStudents';
@@ -42,18 +43,19 @@ const AVAILABLE_PERMISSIONS = [
   { id: 'finance', label: 'Financeiro', description: 'Gestão de despesas e fluxo de caixa completo' },
   { id: 'inventory', label: 'Estoque', icon: 'ShoppingCart', description: 'Controle de produtos e vendas' },
   { id: 'users', label: 'Usuários', description: 'Gestão de acessos e cargos do sistema' },
+  { id: 'website', label: 'Construtor de Site', description: 'Criação e edição do site público da academia' },
   { id: 'settings', label: 'Configurações', description: 'Configurações gerais da academia' },
   { id: 'checkin', label: 'Check-in', description: 'Acesso ao módulo de check-in' },
   { id: 'reports', label: 'Relatórios', description: 'Visualização de relatórios detalhados' }
 ];
 
 const DEFAULT_ROLES = [
-  { id: 'admin', name: 'Administrador', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true } },
-  { id: 'tenant_admin', name: 'Admin do Sistema', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true } },
-  { id: 'receptionist', name: 'Recepção', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: false, users: false, checkin: true, reports: true } },
-  { id: 'professor', name: 'Professor', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false } },
-  { id: 'user', name: 'Aluno', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: false, reports: false } },
-  { id: 'checkin_tablet', name: 'Tablet Check-in', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false } }
+  { id: 'admin', name: 'Administrador', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, website: true, settings: true, users: true, checkin: true, reports: true } },
+  { id: 'tenant_admin', name: 'Admin do Sistema', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, website: true, settings: true, users: true, checkin: true, reports: true } },
+  { id: 'receptionist', name: 'Recepção', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, website: false, settings: false, users: false, checkin: true, reports: true } },
+  { id: 'professor', name: 'Professor', isStandard: true, defaultPermissions: { dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, website: false, settings: false, users: false, checkin: true, reports: false } },
+  { id: 'user', name: 'Aluno', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, website: false, settings: false, users: false, checkin: false, reports: false } },
+  { id: 'checkin_tablet', name: 'Tablet Check-in', isStandard: true, defaultPermissions: { dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, website: false, settings: false, users: false, checkin: true, reports: false } }
 ];
 
 export const UsersView = () => {
@@ -61,11 +63,42 @@ export const UsersView = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [logSearch, setLogSearch] = useState("");
   const [logActionFilter, setLogActionFilter] = useState<string>('all');
-  const { isAdmin } = useAuth();
+  const { isSuperAdmin, masterDb } = useAuth();
+  const [dynamicSuperAdminEmails, setDynamicSuperAdminEmails] = useState<string[]>([]);
   const { users, updateUser, deleteUser, addUser, updatePassword } = useUsers(true);
-  const { roles, addRole, updateRole, deleteRole } = useRoles(isAdmin);
+  const { roles, addRole, updateRole, deleteRole } = useRoles(true);
   const { students } = useStudents(true, true);
   const { logs, loading: logsLoading } = useAuditLogs(true);
+
+  React.useEffect(() => {
+    if (!isSuperAdmin || !masterDb) {
+      setDynamicSuperAdminEmails([]);
+      return;
+    }
+    const unsub = onSnapshot(
+      collection(masterDb, 'super_admins'),
+      (snap) => {
+        const emails = snap.docs
+          .filter((d) => d.data()?.active !== false)
+          .map((d) => (d.data()?.email || d.id || '').toLowerCase().trim())
+          .filter(Boolean);
+        setDynamicSuperAdminEmails(emails);
+      },
+      () => {
+        setDynamicSuperAdminEmails([]);
+      }
+    );
+    return () => unsub();
+  }, [isSuperAdmin, masterDb]);
+
+  const superAdminEmailSet = React.useMemo(
+    () =>
+      new Set([
+        ...BOOTSTRAP_SUPER_ADMIN_EMAILS.map((e) => e.toLowerCase().trim()),
+        ...dynamicSuperAdminEmails
+      ]),
+    [dynamicSuperAdminEmails]
+  );
 
   const filteredLogs = React.useMemo(() => {
     return logs.filter(log => {
@@ -110,6 +143,16 @@ export const UsersView = () => {
     return Array.from(roleMap.values());
   }, [roles]);
 
+  const standardRoleIds = React.useMemo(
+    () => new Set(DEFAULT_ROLES.map((r) => r.id)),
+    []
+  );
+
+  const customRoles = React.useMemo(
+    () => roles.filter((r: any) => r.id && !standardRoleIds.has(r.id)),
+    [roles, standardRoleIds]
+  );
+
   const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
@@ -132,12 +175,29 @@ export const UsersView = () => {
   });
 
   const handleUpdateRole = async (userId: string, newRole: string) => {
+    const targetUser = users.find((u) => u.id === userId);
+    if (
+      targetUser?.email &&
+      superAdminEmailSet.has(targetUser.email.toLowerCase().trim()) &&
+      newRole !== 'admin'
+    ) {
+      toast.error('Contas Super Admin são gerenciadas exclusivamente no CMS.');
+      return;
+    }
+
     try {
       await updateUser(userId, { role: newRole });
       toast.success("Cargo atualizado!");
     } catch (error: any) {
       console.error("Error updating role:", error);
-      const detail = error.message?.includes('{') ? JSON.parse(error.message) : null;
+      let detail: any = null;
+      try {
+        if (error.message?.includes('{')) {
+          detail = JSON.parse(error.message);
+        }
+      } catch {
+        detail = null;
+      }
       toast.error(`Erro ao atualizar cargo: ${detail?.error || error.message || 'Permissão negada'}`);
     }
   };
@@ -229,10 +289,16 @@ export const UsersView = () => {
     }
   };
 
-  const filteredUsers = users.filter(u => 
-    u.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    u.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUsers = users.filter((u) => {
+    const normalizedEmail = (u.email || '').toLowerCase().trim();
+    if (u.role === 'superadmin' || (normalizedEmail && superAdminEmailSet.has(normalizedEmail))) {
+      return false;
+    }
+    return (
+      u.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      u.email?.toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  });
 
   const handleSaveRole = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -376,17 +442,21 @@ export const UsersView = () => {
                       >
                         <optgroup label="Cargos Padrão" className="dark:bg-zinc-900">
                           <option value="admin">Administrador</option>
+                          <option value="tenant_admin">Admin do Sistema</option>
                           <option value="receptionist">Recepção</option>
                           <option value="professor">Professor</option>
                           <option value="user">Aluno</option>
                           <option value="checkin_tablet">Tablet Check-in</option>
                         </optgroup>
-                        {roles.length > 0 && (
+                        {customRoles.length > 0 && (
                           <optgroup label="Cargos Personalizados" className="dark:bg-zinc-900">
-                            {roles.map(r => (
+                            {customRoles.map(r => (
                               <option key={r.id} value={r.id}>{r.name}</option>
                             ))}
                           </optgroup>
+                        )}
+                        {user.role && !standardRoleIds.has(user.role) && !customRoles.some(r => r.id === user.role) && (
+                          <option value={user.role}>{user.role}</option>
                         )}
                       </select>
                     </td>
@@ -572,10 +642,11 @@ export const UsersView = () => {
                   onChange={(e) => setUserFormData({ ...userFormData, role: e.target.value })}
                 >
                   <option value="admin">Administrador</option>
+                  <option value="tenant_admin">Admin do Sistema</option>
                   <option value="receptionist">Recepção</option>
                   <option value="professor">Professor</option>
                   <option value="user">Aluno</option>
-                  {roles.map(r => (
+                  {customRoles.map(r => (
                     <option key={r.id} value={r.id}>{r.name}</option>
                   ))}
                 </select>
@@ -980,11 +1051,12 @@ export const UsersView = () => {
                     onChange={(e) => setUserFormData({ ...userFormData, role: e.target.value })}
                   >
                     <option value="admin">Administrador</option>
+                    <option value="tenant_admin">Admin do Sistema</option>
                     <option value="receptionist">Recepção</option>
                     <option value="professor">Professor</option>
                     <option value="user">Aluno</option>
                     <option value="checkin_tablet">Tablet Check-in</option>
-                    {roles.map(r => (
+                    {customRoles.map(r => (
                       <option key={r.id} value={r.id}>{r.name}</option>
                     ))}
                   </select>

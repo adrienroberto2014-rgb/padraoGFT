@@ -11,41 +11,48 @@ export const loadModels = async () => {
   
   loadingPromise = (async () => {
     try {
-      // Try local first
+      // Check fast if local /models actually serves JSON (not Vite SPA index.html fallback)
+      let hasLocalModels = false;
       try {
-        await Promise.race([
-          Promise.all([
-            faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-            faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-            faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-          ]),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Local timeout')), 5000))
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 1500);
+        const probe = await fetch(`${MODEL_URL}/tiny_face_detector_model-weights_manifest.json`, {
+          method: 'GET',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        const contentType = probe.headers.get('content-type') || '';
+        hasLocalModels = probe.ok && contentType.includes('application/json');
+      } catch {
+        hasLocalModels = false;
+      }
+
+      if (hasLocalModels) {
+        await Promise.all([
+          faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
+          faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
+          faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
         ]);
         console.log('Face-api models loaded from local /models');
-      } catch (e) {
-        console.warn('Local models failed or not found, falling back to CDN...', e);
-        // Try a different CDN if the first one fails
+      } else {
         const CDN_URLS = [
           'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights',
-          'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights',
           'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/',
+          'https://raw.githubusercontent.com/justadudewhohacks/face-api.js/master/weights',
           'https://vladmandic.github.io/face-api/model/'
         ];
         
         let loaded = false;
         for (const url of CDN_URLS) {
           try {
-            console.log(`Trying to load models from: ${url}`);
-            // Clean URL to ensure it ends with / if it's a directory
             const baseUrl = url.endsWith('/') ? url : `${url}/`;
-            
             await Promise.race([
               Promise.all([
                 faceapi.nets.tinyFaceDetector.loadFromUri(baseUrl),
                 faceapi.nets.faceLandmark68Net.loadFromUri(baseUrl),
                 faceapi.nets.faceRecognitionNet.loadFromUri(baseUrl),
               ]),
-              new Promise((_, reject) => setTimeout(() => reject(new Error(`Timeout loading from ${url}`)), 20000))
+              new Promise((_, reject) => setTimeout(() => reject(new Error(`Timeout loading from ${url}`)), 15000))
             ]);
             console.log(`Face-api models loaded successfully from: ${url}`);
             loaded = true;

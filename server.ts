@@ -69,11 +69,20 @@ async function verifyAdmin(req: any, res: any, next: any) {
     const decodedToken = await auth.verifyIdToken(token);
     const userEmail = decodedToken.email?.toLowerCase() || '';
 
-    // Check if it's a superadmin by email first
+    // Check if it's a superadmin by bootstrapped email or CMS super_admins collection
     if (SUPER_ADMIN_EMAILS.includes(userEmail)) {
       req.user = decodedToken;
       req.adminData = { role: 'superadmin', approved: true, email: userEmail, tenantId: 'default_gym' };
       return next();
+    }
+
+    if (userEmail) {
+      const superAdminDoc = await db.collection('super_admins').doc(userEmail).get();
+      if (superAdminDoc.exists && superAdminDoc.data()?.active !== false) {
+        req.user = decodedToken;
+        req.adminData = { role: 'superadmin', approved: true, email: userEmail, tenantId: 'default_gym' };
+        return next();
+      }
     }
 
     // Otherwise check database
@@ -81,7 +90,7 @@ async function verifyAdmin(req: any, res: any, next: any) {
     const userData = userDoc.data() as any;
     
     // Check for superadmin or tenant admin
-    if (!userData || (!userData.approved) || (userData.role !== 'admin' && userData.role !== 'superadmin')) {
+    if (!userData || (!userData.approved) || (userData.role !== 'admin' && userData.role !== 'tenant_admin' && userData.role !== 'superadmin')) {
       return res.status(403).json({ error: 'Forbidden: Admin access required' });
     }
     
@@ -405,7 +414,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== "production") {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: "spa",
     });
     app.use(vite.middlewares);

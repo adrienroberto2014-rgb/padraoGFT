@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
 import { onAuthStateChanged, User, Auth, GoogleAuthProvider, linkWithPopup, unlink, EmailAuthProvider, sendPasswordResetEmail, updatePassword } from 'firebase/auth';
 import { auth as masterAuth, db as masterDb, createTenantInstance, logout as firebaseLogout, loginWithEmail as firebaseLoginWithEmail, registerWithEmail as firebaseRegisterWithEmail, googleProvider } from '../firebase';
-import { doc, getDoc, setDoc, deleteDoc, serverTimestamp, onSnapshot, collection, query, where, Firestore } from 'firebase/firestore';
+import { doc, getDoc, setDoc, deleteDoc, serverTimestamp, onSnapshot, collection, query, where, Firestore, DocumentReference, DocumentSnapshot, DocumentData } from 'firebase/firestore';
 import { seedTenantData } from '../infrastructure/firebase/seed';
 import { handleFirestoreError, OperationType } from '../utils/errorHandlers';
 
@@ -22,22 +22,22 @@ export interface UserPermissions {
 
 const DEFAULT_PERMISSIONS: Record<string, UserPermissions> = {
   admin: {
-    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true, website: true
   },
   tenant_admin: {
-    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: true, users: true, checkin: true, reports: true, website: true
   },
   receptionist: {
-    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: false, users: false, checkin: true, reports: true
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: true, finance: true, inventory: true, settings: false, users: false, checkin: true, reports: true, website: false
   },
   professor: {
-    dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false
+    dashboard: true, students: true, instructors: true, classes: true, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false, website: false
   },
   user: {
-    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: false, reports: false
+    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: false, reports: false, website: false
   },
   checkin_tablet: {
-    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false
+    dashboard: false, students: false, instructors: false, classes: false, mensalidades: false, finance: false, inventory: false, settings: false, users: false, checkin: true, reports: false, website: false
   }
 };
 
@@ -67,12 +67,22 @@ interface AuthContextType {
   gymInfo: {
     name: string;
     slug: string;
+    tenantId?: string;
     isExternal: boolean;
+    plan?: 'basic' | 'pro' | 'enterprise';
+    logoUrl?: string;
+    customDomain?: string;
+    websiteBuilderEnabled?: boolean;
     config?: any;
   } | null;
+  activeGymSlug: string | null;
+  academyPlan: 'basic' | 'pro' | 'enterprise';
+  websiteBuilderEnabled: boolean;
   tenantDb: Firestore;
   masterDb: Firestore;
   tenantId: string;
+  enterAcademy: (slug: string) => void;
+  exitAcademy: () => void;
   logout: () => Promise<void>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
   registerWithEmail: (email: string, pass: string) => Promise<void>;
@@ -98,11 +108,17 @@ const AuthContext = createContext<AuthContextType>({
   isCheckInTablet: false,
   licenseStatus: 'none',
   gymInfo: null,
+  activeGymSlug: null,
+  academyPlan: 'basic',
+  websiteBuilderEnabled: true,
   tenantDb: masterDb,
   masterDb: masterDb,
   tenantId: 'default_gym',
+  enterAcademy: () => {},
+  exitAcademy: () => {},
   logout: async () => {},
   loginWithEmail: async () => {},
+  registerWithEmail: async () => {},
   linkGoogle: async () => {},
   unlinkGoogle: async () => {},
   sendResetEmail: async () => {},
@@ -110,18 +126,36 @@ const AuthContext = createContext<AuthContextType>({
   syncGymStats: async () => {}
 });
 
-const SUPER_ADMIN_EMAILS = [
+export const BOOTSTRAP_SUPER_ADMIN_EMAILS = [
   "rodrigues.ueslei@gmail.com",
   "rodrigues.ueslei02@gmail.com",
   "ueslei.rodrigues@gmail.com",
   "adrienroberto2014@gmail.com"
 ];
 
+const SUPER_ADMIN_EMAILS = BOOTSTRAP_SUPER_ADMIN_EMAILS;
+
 const CHECKIN_TABLET_EMAILS = [
   "balcaogfteamlimeira@gmail.com"
 ];
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+interface InitialGymContext {
+  name: string;
+  slug: string;
+  tenantId: string;
+  customDomain?: string;
+  websiteBuilderEnabled?: boolean;
+}
+
+export function AuthProvider({
+  children,
+  initialGymSlug = null,
+  initialGymContext = null
+}: {
+  children: React.ReactNode;
+  initialGymSlug?: string | null;
+  initialGymContext?: InitialGymContext | null;
+}) {
   const [user, setUser] = useState<User | null>(null);
   const [currentUser, setCurrentUser] = useState<any | null>(null);
   const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null);
@@ -130,54 +164,179 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [permissions, setPermissions] = useState<UserPermissions>(DEFAULT_PERMISSIONS.user);
   const [isApproved, setIsApproved] = useState(false);
   const [licenseStatus, setLicenseStatus] = useState<'active' | 'blocked' | 'pending' | 'none'>('none');
-  const [gymInfo, setGymInfo] = useState<{ name: string; slug: string; isExternal: boolean; config?: any; } | null>(null);
+  const [gymInfo, setGymInfo] = useState<{
+    name: string;
+    slug: string;
+    tenantId?: string;
+    isExternal: boolean;
+    plan?: 'basic' | 'pro' | 'enterprise';
+    logoUrl?: string;
+    customDomain?: string;
+    websiteBuilderEnabled?: boolean;
+    config?: any;
+  } | null>(() =>
+    initialGymContext
+      ? {
+          name: initialGymContext.name,
+          slug: initialGymContext.slug,
+          tenantId: initialGymContext.tenantId,
+          isExternal: false,
+          customDomain: initialGymContext.customDomain,
+          websiteBuilderEnabled: initialGymContext.websiteBuilderEnabled
+        }
+      : null
+  );
   const [licenseLoading, setLicenseLoading] = useState(false);
   const [isLicenseOwner, setIsLicenseOwner] = useState(false);
   const unsubRoleDocRef = React.useRef<(() => void) | null>(null);
-  const unsubLicenseDocRef = React.useRef<(() => void) | null>(null);
-  const unsubGymSlugRef = React.useRef<(() => void) | null>(null);
 
-  const [gymSlug, setGymSlug] = useState<string | null>(null);
+  const [gymSlug, setGymSlug] = useState<string | null>(() => {
+    if (initialGymSlug) return initialGymSlug;
+    if (typeof window === 'undefined') return null;
+    const slug = new URLSearchParams(window.location.search).get('gym');
+    return slug ? slug.trim() : null;
+  });
   const [hasSeeded, setHasSeeded] = useState(false);
+  const [isDynamicSuperAdmin, setIsDynamicSuperAdmin] = useState(false);
 
-  const isSuperAdmin = useMemo(() => 
-    !!user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase()),
-  [user?.email]);
-
-  // Seed initial tenant data on mount - ONLY FOR SUPER ADMIN
   useEffect(() => {
-    if (isSuperAdmin && !hasSeeded) {
-      seedTenantData(masterDb).then(() => setHasSeeded(true))
-        .catch(err => console.error("Error seeding tenant data:", err));
+    if (initialGymSlug) {
+      setGymSlug(initialGymSlug);
     }
-  }, [hasSeeded, isSuperAdmin]);
+  }, [initialGymSlug]);
 
-  // Parse gym slug from URL on init
+  // Listen to dynamic Super Admin record in /super_admins/{email}
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const slug = params.get('gym');
-    if (slug) setGymSlug(slug);
+    const normalized = (user?.email || '').toLowerCase().trim();
+    if (!normalized || SUPER_ADMIN_EMAILS.includes(normalized)) {
+      setIsDynamicSuperAdmin(false);
+      return;
+    }
+
+    const unsub = onSnapshot(
+      doc(masterDb, 'super_admins', normalized),
+      (snap) => {
+        setIsDynamicSuperAdmin(snap.exists() && snap.data()?.active !== false);
+      },
+      () => {
+        setIsDynamicSuperAdmin(false);
+      }
+    );
+
+    return () => unsub();
+  }, [user?.email]);
+
+  const isSuperAdmin = useMemo(
+    () =>
+      (!!user?.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase())) ||
+      isDynamicSuperAdmin,
+    [user?.email, isDynamicSuperAdmin]
+  );
+
+  const enterAcademy = useCallback((slug: string) => {
+    if (!slug) return;
+    setLicenseLoading(true);
+    setGymSlug(slug);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('gym', slug);
+      window.history.replaceState({}, '', url.toString());
+    }
   }, []);
 
-  // Fetch Gym Info based on slug or user license
+  const exitAcademy = useCallback(() => {
+    setGymSlug(null);
+    setGymInfo(null);
+    setLicenseStatus('none');
+    setIsLicenseOwner(false);
+    setLicenseLoading(false);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('gym');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    }
+  }, []);
+
+  // Seed initial tenant & auto-register main academy in CMS - ONLY FOR SUPER ADMIN
+  useEffect(() => {
+    if (isSuperAdmin && !hasSeeded) {
+      seedTenantData(masterDb, user?.email)
+        .then(() => setHasSeeded(true))
+        .catch(err => console.error("Error seeding tenant data:", err));
+    }
+  }, [hasSeeded, isSuperAdmin, user?.email]);
+
+  // Public branding lookup when accessing via ?gym=slug or custom domain (works before & after login)
+  useEffect(() => {
+    if (!gymSlug) return;
+    let cancelled = false;
+
+    const loadPublicSiteBranding = async () => {
+      try {
+        const siteSnap = await getDoc(doc(masterDb, 'academy_sites', gymSlug));
+        if (cancelled) return;
+        if (siteSnap.exists()) {
+          const siteData = siteSnap.data();
+          setGymInfo((prev) => ({
+            name: siteData.identity?.academyName || prev?.name || 'Academia',
+            slug: siteSnap.id,
+            tenantId: siteData.tenantId || prev?.tenantId || siteSnap.id,
+            isExternal: prev?.isExternal || false,
+            plan:
+              siteData.plan === 'pro' || siteData.plan === 'enterprise' || siteData.plan === 'basic'
+                ? siteData.plan
+                : prev?.plan,
+            logoUrl: siteData.identity?.logoUrl || prev?.logoUrl,
+            customDomain: siteData.identity?.customDomain || prev?.customDomain,
+            websiteBuilderEnabled: prev?.websiteBuilderEnabled ?? true,
+            config: prev?.config
+          }));
+        } else if (initialGymContext) {
+          setGymInfo((prev) =>
+            prev || {
+              name: initialGymContext.name,
+              slug: initialGymContext.slug,
+              tenantId: initialGymContext.tenantId,
+              isExternal: false,
+              customDomain: initialGymContext.customDomain,
+              websiteBuilderEnabled: initialGymContext.websiteBuilderEnabled
+            }
+          );
+        }
+      } catch {
+        // Unpublished site before auth is expected to stay private
+      }
+    };
+
+    loadPublicSiteBranding();
+    return () => {
+      cancelled = true;
+    };
+  }, [gymSlug, initialGymContext]);
+
+  // Fetch Gym Info based on slug (for SuperAdmin CMS entry) or user license
   useEffect(() => {
     let unsub: (() => void) | null = null;
-    console.log("AuthContext: Fetching Gym Info. slug:", gymSlug, "user:", user?.email);
+    const isUserSuper = isSuperAdmin;
 
-    const loadBySlug = async (slug: string) => {
-      console.log("AuthContext: Loading by slug:", slug);
+    const loadBySlug = (slug: string) => {
       const q = query(collection(masterDb, 'licenses'), where('slug', '==', slug));
       unsub = onSnapshot(q, (snapshot) => {
-        console.log("AuthContext: Slug snapshot received. Empty?", snapshot.empty);
         if (!snapshot.empty) {
           const license = snapshot.docs[0].data();
-          setGymInfo({
-            name: license.academyName || 'Academia',
-            slug: license.slug,
-            isExternal: true,
+          const resolvedTenantId = license.tenantId || license.slug || 'default_gym';
+          setGymInfo((prev) => ({
+            name: license.academyName || prev?.name || 'Academia',
+            slug: license.slug || slug,
+            tenantId: resolvedTenantId,
+            isExternal: !!license.externalFirebaseConfig?.apiKey,
+            plan: (license.plan === 'pro' || license.plan === 'enterprise' || license.plan === 'basic') ? license.plan : 'basic',
+            logoUrl: prev?.logoUrl || license.branding?.logoUrl,
+            customDomain: license.customDomain || prev?.customDomain || '',
+            websiteBuilderEnabled: license.websiteBuilderEnabled !== false,
             config: license.externalFirebaseConfig
-          });
-          setLicenseStatus('active');
+          }));
+          setLicenseStatus(license.status || 'active');
           const isOwnerByEmail = !!user?.email && snapshot.docs[0].id === user.email.toLowerCase().trim();
           setIsLicenseOwner(isOwnerByEmail);
         } else {
@@ -187,46 +346,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         setLicenseLoading(false);
       }, (err) => {
-        handleFirestoreError(err, OperationType.LIST, 'licenses');
         setLicenseLoading(false);
         setIsLicenseOwner(false);
+        handleFirestoreError(err, OperationType.LIST, 'licenses');
       });
     };
 
-    if (gymSlug) {
+    if (gymSlug && user && isUserSuper) {
       setLicenseLoading(true);
       loadBySlug(gymSlug);
-    } else if (user && !SUPER_ADMIN_EMAILS.includes(user.email?.toLowerCase() || '')) {
+    } else if (user && !isUserSuper) {
       setLicenseLoading(true);
-      const licenseId = user.email!.toLowerCase().trim();
-      console.log("AuthContext: User is not super admin, checking license for:", licenseId);
+      const licenseId = (user.email || '').toLowerCase().trim();
+      if (!licenseId) {
+        setLicenseLoading(false);
+        setIsLicenseOwner(false);
+        return;
+      }
       unsub = onSnapshot(doc(masterDb, 'licenses', licenseId), (docSnap) => {
-        console.log("AuthContext: License snapshot received. Exists?", docSnap.exists());
         if (docSnap.exists()) {
           const license = docSnap.data();
-          setGymInfo({
-            name: license.academyName || 'Academia',
+          const resolvedTenantId = license.tenantId || license.slug || 'default_gym';
+          setGymInfo((prev) => ({
+            name: license.academyName || prev?.name || 'Academia',
             slug: license.slug || 'setup',
-            isExternal: true,
+            tenantId: resolvedTenantId,
+            isExternal: !!license.externalFirebaseConfig?.apiKey,
+            plan: (license.plan === 'pro' || license.plan === 'enterprise' || license.plan === 'basic') ? license.plan : 'basic',
+            logoUrl: prev?.logoUrl || license.branding?.logoUrl,
+            customDomain: license.customDomain || prev?.customDomain || '',
+            websiteBuilderEnabled: license.websiteBuilderEnabled !== false,
             config: license.externalFirebaseConfig
-          });
+          }));
           setLicenseStatus(license.status || 'active');
           setIsLicenseOwner(true);
         } else {
-          setGymInfo(null);
           setLicenseStatus('none');
           setIsLicenseOwner(false);
         }
         setLicenseLoading(false);
       }, (err) => {
-        handleFirestoreError(err, OperationType.GET, `licenses/${licenseId}`);
         setLicenseLoading(false);
         setIsLicenseOwner(false);
+        handleFirestoreError(err, OperationType.GET, `licenses/${licenseId}`);
       });
     } else {
-      console.log("AuthContext: No slug and user is super admin or null. clearing gym info.");
       setLicenseLoading(false);
-      setGymInfo(null);
       setLicenseStatus('none');
       setIsLicenseOwner(false);
     }
@@ -234,7 +399,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => {
       if (unsub) unsub();
     };
-  }, [gymSlug, user]);
+  }, [gymSlug, user, isSuperAdmin]);
 
   // Dynamic Tenant Instances
   const tenantInstances = useMemo(() => {
@@ -255,9 +420,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const tenantDb = tenantInstances.db;
 
   const tenantId = useMemo(() => {
+    if (gymSlug && gymInfo) {
+      return gymInfo.tenantId || gymInfo.slug || 'default_gym';
+    }
+    if (gymInfo?.tenantId) return gymInfo.tenantId;
     if (currentUser?.tenantId) return currentUser.tenantId;
     return gymInfo?.slug || 'default_gym';
-  }, [gymInfo?.slug, currentUser?.tenantId]);
+  }, [gymSlug, gymInfo, currentUser?.tenantId]);
+
+  const academyPlan = useMemo<'basic' | 'pro' | 'enterprise'>(() => {
+    if (gymInfo?.plan === 'basic' || gymInfo?.plan === 'pro' || gymInfo?.plan === 'enterprise') {
+      return gymInfo.plan;
+    }
+    if (currentTenant?.plan === 'enterprise' || currentTenant?.plan === 'pro' || currentTenant?.plan === 'basic') {
+      return currentTenant.plan as 'basic' | 'pro' | 'enterprise';
+    }
+    if (isSuperAdmin) return 'enterprise';
+    return 'basic';
+  }, [gymInfo?.plan, currentTenant?.plan, isSuperAdmin]);
+
+  const websiteBuilderEnabled = useMemo(() => {
+    if (gymInfo && typeof gymInfo.websiteBuilderEnabled === 'boolean') {
+      return gymInfo.websiteBuilderEnabled;
+    }
+    if (currentTenant && typeof (currentTenant as any).websiteBuilderEnabled === 'boolean') {
+      return (currentTenant as any).websiteBuilderEnabled;
+    }
+    return true;
+  }, [gymInfo, currentTenant]);
 
   // Failsafe to ensure app doesn't stay stuck on "Autenticando"
   useEffect(() => {
@@ -299,14 +489,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setRole('user');
         setPermissions(DEFAULT_PERMISSIONS.user);
         setIsApproved(false);
+        setIsDynamicSuperAdmin(false);
         setLicenseStatus('none');
-        setGymInfo(null);
+        if (!gymSlug) {
+          setGymInfo(null);
+        }
         setIsLicenseOwner(false);
       }
     });
 
     return () => unsubscribeAuth();
-  }, []);
+  }, [gymSlug]);
 
   // 2. Fetch User Profile and Role (Master or Tenant)
   useEffect(() => {
@@ -316,6 +509,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     let unsubUserDoc: (() => void) | null = null;
+    let unsubTenantDoc: (() => void) | null = null;
     
     // We wait for gymInfo to be resolved (either found by slug or missing) 
     // before determining where to look for the user profile.
@@ -324,33 +518,75 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    let cancelled = false;
+
+    const getDocWithRetry = async (docRef: DocumentReference<DocumentData>, retries = 2): Promise<DocumentSnapshot<DocumentData>> => {
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        try {
+          return await getDoc(docRef);
+        } catch (err: any) {
+          const msg = String(err?.message || '').toLowerCase();
+          const isTransientOffline =
+            err?.code === 'unavailable' ||
+            msg.includes('client is offline') ||
+            msg.includes('failed to get document');
+          if (!isTransientOffline || attempt === retries || cancelled) {
+            throw err;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        }
+      }
+      throw new Error('Failed to fetch document after retries');
+    };
+
     const setupUserProfile = async () => {
       try {
-        const isUserSuperAdmin = !!user.email && SUPER_ADMIN_EMAILS.includes(user.email.toLowerCase());
+        const normalizedEmail = (user.email || '').toLowerCase().trim();
+        let isDynamicSuper = false;
+        if (normalizedEmail && !SUPER_ADMIN_EMAILS.includes(normalizedEmail)) {
+          try {
+            const saSnap = await getDocWithRetry(doc(masterDb, 'super_admins', normalizedEmail));
+            if (cancelled) return;
+            isDynamicSuper = saSnap.exists() && saSnap.data()?.active !== false;
+          } catch {
+            isDynamicSuper = false;
+          }
+        }
+        setIsDynamicSuperAdmin(isDynamicSuper);
+        const isUserSuperAdmin =
+          !!normalizedEmail && (SUPER_ADMIN_EMAILS.includes(normalizedEmail) || isDynamicSuper);
         
         // Always load profile from Master first
         const masterUserDocRef = doc(masterDb, 'users', user.uid);
-        const masterUserDoc = await getDoc(masterUserDocRef);
+        const masterUserDoc = await getDocWithRetry(masterUserDocRef);
+        if (cancelled) return;
         
         let profileData: any = null;
 
         if (masterUserDoc.exists()) {
-          profileData = { id: masterUserDoc.id, ...masterUserDoc.data() };
+          const rawMasterData = masterUserDoc.data();
+          profileData = { ...rawMasterData, id: masterUserDoc.id };
+
+          if (rawMasterData?.id && rawMasterData.id !== user.uid) {
+            await setDoc(masterUserDocRef, { id: user.uid }, { merge: true });
+          }
           
           // If the UID-based profile is NOT approved, check if there is an email-based pre-approval
-          if (!profileData.approved) {
-            const emailDocRef = doc(masterDb, 'users', user.email!.toLowerCase().trim());
-            const emailDoc = await getDoc(emailDocRef);
+          if (!profileData.approved && normalizedEmail) {
+            const emailDocRef = doc(masterDb, 'users', normalizedEmail);
+            const emailDoc = await getDocWithRetry(emailDocRef);
+            if (cancelled) return;
             
             if (emailDoc.exists()) {
               console.log("AuthContext: Found pre-approval for existing unapproved user. Merging.");
-              const emailData = emailDoc.data();
+              const { id: _staleEmailId, ...cleanEmailData } = emailDoc.data();
               profileData = {
                 ...profileData,
-                ...emailData,
+                ...cleanEmailData,
+                id: user.uid,
                 uid: user.uid,
                 email: user.email,
-                approved: emailData.approved ?? true,
+                approved: cleanEmailData.approved ?? true,
                 updatedAt: serverTimestamp()
               };
               await setDoc(masterUserDocRef, profileData, { merge: true });
@@ -359,19 +595,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           }
         } else {
           console.log("AuthContext: Profile not found in master. Checking for pre-approved by email.");
-          const emailDocRef = doc(masterDb, 'users', user.email!.toLowerCase().trim());
-          const emailDoc = await getDoc(emailDocRef);
+          const emailDoc = normalizedEmail
+            ? await getDocWithRetry(doc(masterDb, 'users', normalizedEmail))
+            : null;
+          if (cancelled) return;
 
-          if (emailDoc.exists()) {
-            const emailData = emailDoc.data();
+          if (emailDoc && emailDoc.exists()) {
+            const emailDocRef = doc(masterDb, 'users', normalizedEmail);
+            const { id: _staleEmailId, ...cleanEmailData } = emailDoc.data();
             profileData = {
-              ...emailData,
+              ...cleanEmailData,
+              id: user.uid,
               uid: user.uid,
-              name: user.displayName || emailData.name || 'Admin',
+              name: user.displayName || cleanEmailData.name || 'Admin',
               email: user.email,
-              role: emailData.role || 'admin',
-              approved: emailData.approved ?? true,
-              tenantId: emailData.tenantId || 'default_gym'
+              role: cleanEmailData.role || 'admin',
+              approved: cleanEmailData.approved ?? true,
+              tenantId: cleanEmailData.tenantId || 'default_gym'
             };
             await setDoc(masterUserDocRef, { ...profileData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
             try { await deleteDoc(emailDocRef); } catch (e) {}
@@ -383,14 +623,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               email: user.email,
               role: 'user',
               approved: false,
-              tenantId: gymSlug || 'default_gym'
+              tenantId: initialGymContext?.tenantId || gymInfo?.tenantId || gymSlug || 'default_gym'
             };
             await setDoc(masterUserDocRef, { ...profileData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
           }
         }
 
         // Fix tablet check-in or superadmin missing flags
-        const isTablet = !!user.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase());
+        const isTablet = !!normalizedEmail && CHECKIN_TABLET_EMAILS.includes(normalizedEmail);
         if (isTablet) {
           if (profileData.role !== 'checkin_tablet' || !profileData.approved) {
             profileData.role = 'checkin_tablet';
@@ -404,33 +644,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           await setDoc(masterUserDocRef, { role: 'admin', approved: true }, { merge: true });
         }
 
+        if (cancelled) return;
         setCurrentUser(profileData);
         setRole(profileData.role);
         setIsApproved(profileData.approved);
 
-        // Load Tenant Metadata
+        // Load & Subscribe to Tenant Metadata in real time
         const tid = profileData.tenantId || 'default_gym';
-        const tenantDoc = await getDoc(doc(masterDb, 'tenants', tid));
-        if (tenantDoc.exists()) {
-          const tData = tenantDoc.data();
-          setCurrentTenant({ id: tenantDoc.id, ...tData } as Tenant);
-          
-          // Sync with gymInfo for backward compatibility
-          if (!gymSlug) {
-            setGymInfo({
-              name: tData.name,
-              slug: tData.slug || tid,
-              isExternal: !!tData.config,
-              config: tData.config
-            });
-            setLicenseStatus('active');
+        const tenantDocRef = doc(masterDb, 'tenants', tid);
+        const applyTenantData = (tId: string, tData: any) => {
+          setCurrentTenant({ id: tId, ...tData } as Tenant);
+
+          if (!isUserSuperAdmin) {
+            setGymInfo((prev) => ({
+              name: tData.name || prev?.name || 'Academia',
+              slug: tData.slug || prev?.slug || tid,
+              tenantId: tid,
+              isExternal: Boolean(tData.config || prev?.isExternal),
+              plan:
+                tData.plan === 'basic' || tData.plan === 'pro' || tData.plan === 'enterprise'
+                  ? tData.plan
+                  : prev?.plan,
+              logoUrl: prev?.logoUrl,
+              customDomain: tData.customDomain || prev?.customDomain || '',
+              websiteBuilderEnabled:
+                isLicenseOwner && typeof prev?.websiteBuilderEnabled === 'boolean'
+                  ? prev.websiteBuilderEnabled
+                  : typeof tData.websiteBuilderEnabled === 'boolean'
+                    ? tData.websiteBuilderEnabled
+                    : prev?.websiteBuilderEnabled ?? true,
+              config: tData.config || prev?.config
+            }));
+            setLicenseStatus(tData.status === 'blocked' ? 'blocked' : 'active');
           }
+        };
+
+        const tenantDoc = await getDocWithRetry(tenantDocRef);
+        if (cancelled) return;
+        if (tenantDoc.exists()) {
+          applyTenantData(tenantDoc.id, tenantDoc.data());
         }
+
+        unsubTenantDoc = onSnapshot(
+          tenantDocRef,
+          (tSnap) => {
+            if (tSnap.exists()) {
+              applyTenantData(tSnap.id, tSnap.data());
+            }
+          },
+          () => {
+            // Non-blocking fallback to initial tenant doc read
+          }
+        );
 
         // Listen for profile changes AFTER initial setup
         unsubUserDoc = onSnapshot(masterUserDocRef, (docSnap) => {
           if (docSnap.exists()) {
-            const data: any = { id: docSnap.id, ...docSnap.data() };
+            const data: any = { ...docSnap.data(), id: docSnap.id };
             setCurrentUser(data);
             setIsApproved(data.approved || false);
             setRole(data.role || 'user');
@@ -450,7 +720,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setupUserProfile();
 
     return () => {
+      cancelled = true;
       if (unsubUserDoc) unsubUserDoc();
+      if (unsubTenantDoc) unsubTenantDoc();
     };
   }, [user, gymInfo?.config?.apiKey, tenantDb, licenseLoading, gymSlug, licenseStatus]); // Use more specific dependencies
 
@@ -566,9 +838,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isCheckInTablet,
       licenseStatus,
       gymInfo,
+      activeGymSlug: gymSlug,
+      academyPlan,
+      websiteBuilderEnabled,
       tenantDb,
       masterDb,
       tenantId,
+      enterAcademy,
+      exitAcademy,
       logout,
       loginWithEmail,
       registerWithEmail,

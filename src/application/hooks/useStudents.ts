@@ -29,10 +29,12 @@ export function useStudents(enabled: boolean, isAdmin?: boolean, userEmail?: str
 
   useEffect(() => {
     if (!enabled || !repository || !user) {
+      setStudents([]);
       setLoading(false);
       return;
     }
 
+    setStudents(OfflineStorageService.getCachedStudents(tenantId || 'default_gym'));
     setLoading(true);
 
     const effectiveIsAdmin = isAdmin !== undefined ? isAdmin : (isUserAdmin || isSuperAdmin || isCheckInTablet);
@@ -58,7 +60,7 @@ export function useStudents(enabled: boolean, isAdmin?: boolean, userEmail?: str
     }, filters);
 
     return () => unsubscribe();
-  }, [enabled, repository, isAdmin, userEmail, studentId, tenantId, isUserAdmin, isSuperAdmin, isCheckInTablet]);
+  }, [enabled, repository, user?.uid, isAdmin, userEmail, studentId, tenantId, isUserAdmin, isSuperAdmin, isCheckInTablet]);
 
   const addStudent = async (student: Partial<Student>) => {
     if (!repository) throw new Error("Repository not initialized");

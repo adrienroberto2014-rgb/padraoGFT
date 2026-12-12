@@ -17,17 +17,25 @@ service cloud.firestore {
     function incoming() { return request.resource.data; }
     function existing() { return resource.data; }
     function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function isValidDomainId(id) { return id is string && id.size() >= 3 && id.size() <= 160 && id.matches('^[a-z0-9.\\-]+$'); }
+    function isValidEmailId(id) { return id is string && id.size() >= 5 && id.size() <= 160 && id.matches('^[^/\\s]+@[^/\\s]+\\.[^/\\s]+$'); }
     
-    // Super Admin list (Bootstrapped)
+    // Super Admin list (Bootstrapped + dynamic CMS /super_admins)
     function isSuperAdmin() {
       return isSignedIn() && 
              request.auth.token.get('email_verified', true) == true &&
-             request.auth.token.email.lower() in [
-               "rodrigues.ueslei@gmail.com",
-               "rodrigues.ueslei02@gmail.com",
-               "ueslei.rodrigues@gmail.com",
-               "adrienroberto2014@gmail.com"
-             ];
+             (
+               request.auth.token.email.lower() in [
+                 "rodrigues.ueslei@gmail.com",
+                 "rodrigues.ueslei02@gmail.com",
+                 "ueslei.rodrigues@gmail.com",
+                 "adrienroberto2014@gmail.com"
+               ] ||
+               (
+                 exists(/databases/$(database)/documents/super_admins/$(request.auth.token.email.lower())) &&
+                 get(/databases/$(database)/documents/super_admins/$(request.auth.token.email.lower())).data.get('active', true) == true
+               )
+             );
     }
 
     // RBAC lookups (Cached per request)
@@ -98,19 +106,9 @@ service cloud.firestore {
       ));
     }
 
-    // Relational Identity (Pillar 1)
-    function isOwnerOfStudent(studentId) {
-      return exists(/databases/$(database)/documents/students/$(studentId)) && 
-             get(/databases/$(database)/documents/students/$(studentId)).data.get('email', '') == request.auth.token.get('email', 'not_set');
-    }
-
     // ===============================================================
     // Validation Blueprints (Pillar 2 & 5)
     // ===============================================================
-
-    function isValidTimestamp(ts) {
-      return ts == request.time;
-    }
 
     function commonValid(data) {
       return data.get('tenantId', '') is string && data.get('tenantId', '').size() > 0;
@@ -147,8 +145,68 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return commonValid(data) &&
-             (!('role' in data) || (data.role is string && data.role.size() > 0)) &&
-             (!('studentId' in data) || (data.studentId == '' || data.studentId is string));
+             (!('role' in data) || (data.role is string && data.role.size() > 0 && data.role.size() <= 100)) &&
+             (!('studentId' in data) || data.studentId == null || data.studentId == '' || (data.studentId is string && data.studentId.size() <= 128));
+    }
+
+    function isValidAcademySite(data) {
+      return commonValid(data) &&
+             data.keys().hasAll(['slug', 'tenantId', 'plan', 'published', 'templateId']) &&
+             data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 100 && data.slug.matches('^[a-zA-Z0-9_\\-]+$') &&
+             data.plan in ['basic', 'pro', 'enterprise'] &&
+             data.published is bool &&
+             data.templateId in ['classic', 'urban_dark', 'arena_pro', 'editorial_elite'] &&
+             (
+               (data.plan == 'basic' &&
+                 data.templateId == 'classic' &&
+                 (!('sections' in data) || (data.sections is list && data.sections.size() <= 4)) &&
+                 (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 2))
+               ) ||
+               (data.plan == 'pro' &&
+                 data.templateId in ['classic', 'urban_dark', 'arena_pro'] &&
+                 (!('sections' in data) || (data.sections is list && data.sections.size() <= 7)) &&
+                 (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 6))
+               ) ||
+               (data.plan == 'enterprise' &&
+                 (!('sections' in data) || (data.sections is list && data.sections.size() <= 12)) &&
+                 (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 12))
+               )
+             );
+    }
+
+    function isValidWebsiteLead(data) {
+      return data.keys().hasAll(['siteSlug', 'tenantId', 'name', 'phone', 'status', 'createdAt']) &&
+             data.keys().hasOnly(['siteSlug', 'tenantId', 'name', 'phone', 'email', 'interest', 'message', 'status', 'createdAt', 'updatedAt']) &&
+             data.siteSlug is string && data.siteSlug.size() >= 2 && data.siteSlug.size() <= 100 &&
+             data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             (!('interest' in data) || (data.interest is string && data.interest.size() <= 120)) &&
+             (!('message' in data) || (data.message is string && data.message.size() <= 1000)) &&
+             data.status in ['new', 'contacted', 'scheduled', 'archived'];
+    }
+
+    function isValidDomainMapping(data) {
+      return commonValid(data) &&
+             data.keys().hasAll(['domain', 'siteSlug', 'tenantId', 'academyName', 'published', 'websiteBuilderEnabled', 'updatedAt']) &&
+             data.keys().hasOnly(['domain', 'siteSlug', 'tenantId', 'academyName', 'published', 'websiteBuilderEnabled', 'updatedAt']) &&
+             data.domain is string && data.domain.size() >= 3 && data.domain.size() <= 160 && data.domain.matches('^[a-z0-9.\\-]+$') &&
+             data.siteSlug is string && data.siteSlug.size() >= 2 && data.siteSlug.size() <= 100 &&
+             data.tenantId is string && data.tenantId.size() >= 1 && data.tenantId.size() <= 128 &&
+             data.academyName is string && data.academyName.size() >= 1 && data.academyName.size() <= 200 &&
+             data.published is bool &&
+             data.websiteBuilderEnabled is bool &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidSuperAdmin(data) {
+      return data.keys().hasAll(['email', 'name', 'active']) &&
+             data.keys().hasOnly(['email', 'name', 'active', 'addedBy', 'createdAt', 'updatedAt']) &&
+             data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.active is bool &&
+             (!('addedBy' in data) || (data.addedBy is string && data.addedBy.size() <= 160));
     }
 
     // ===============================================================
@@ -197,6 +255,26 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && isSuperAdmin();
       allow write: if isSuperAdmin();
+    }
+
+    // --- CMS Super Admins ---
+    match /super_admins/{adminEmail} {
+      allow get: if isSignedIn() && (
+        isSuperAdmin() ||
+        request.auth.token.get('email', '').lower() == adminEmail.lower()
+      );
+      allow list: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() &&
+                            isValidEmailId(adminEmail) &&
+                            isValidSuperAdmin(incoming()) &&
+                            incoming().email.lower() == adminEmail.lower();
+      allow delete: if isSuperAdmin() &&
+                    !(adminEmail.lower() in [
+                      "rodrigues.ueslei@gmail.com",
+                      "rodrigues.ueslei02@gmail.com",
+                      "ueslei.rodrigues@gmail.com",
+                      "adrienroberto2014@gmail.com"
+                    ]);
     }
 
     // --- Secret Settings ---
@@ -311,11 +389,82 @@ service cloud.firestore {
       allow update, delete: if isVerified() && (isTenantAdmin() || isSuperAdmin());
     }
 
+    // --- Academy Website Builder ---
+    match /academy_sites/{siteSlug} {
+      allow get: if isValidId(siteSlug) && (
+        resource == null ||
+        resource.data.get('published', false) == true ||
+        (isVerified() && (isSuperAdmin() || belongsToUserTenant(existing())))
+      );
+      allow list: if isVerified() && (
+        isSuperAdmin() ||
+        (isTenantStaff() && belongsToUserTenant(resource.data))
+      );
+      allow create: if isValidId(siteSlug) && isVerified() && isTenantAdmin() &&
+                    isValidAcademySite(incoming()) &&
+                    incoming().slug == siteSlug &&
+                    (isSuperAdmin() || (
+                      incoming().tenantId == userTenantId() &&
+                      (!hasLicense() || (
+                        getLicense().get('websiteBuilderEnabled', true) == true &&
+                        incoming().plan == getLicense().get('plan', 'basic')
+                      ))
+                    ));
+      allow update: if isValidId(siteSlug) && isVerified() && isTenantAdmin() &&
+                    isValidAcademySite(incoming()) &&
+                    incoming().slug == siteSlug &&
+                    (isSuperAdmin() || (
+                      belongsToUserTenant(existing()) &&
+                      incoming().tenantId == existing().tenantId &&
+                      (!hasLicense() || (
+                        getLicense().get('websiteBuilderEnabled', true) == true &&
+                        incoming().plan == getLicense().get('plan', 'basic')
+                      ))
+                    ));
+      allow delete: if isValidId(siteSlug) && isVerified() && (isSuperAdmin() || (isTenantAdmin() && belongsToUserTenant(existing())));
+    }
+
+    match /website_leads/{leadId} {
+      allow get: if isValidId(leadId) && isVerified() && (isSuperAdmin() || (isTenantStaff() && belongsToUserTenant(existing())));
+      allow list: if isVerified() && (isSuperAdmin() || (isTenantStaff() && belongsToUserTenant(resource.data)));
+      allow create: if isValidId(leadId) && isValidWebsiteLead(incoming()) &&
+                    incoming().status == 'new' &&
+                    incoming().createdAt == request.time &&
+                    exists(/databases/$(database)/documents/academy_sites/$(incoming().siteSlug)) &&
+                    get(/databases/$(database)/documents/academy_sites/$(incoming().siteSlug)).data.published == true &&
+                    incoming().tenantId == get(/databases/$(database)/documents/academy_sites/$(incoming().siteSlug)).data.tenantId;
+      allow update: if isValidId(leadId) && isVerified() && isValidWebsiteLead(incoming()) &&
+                    (isSuperAdmin() || (isTenantStaff() && belongsToUserTenant(existing()))) &&
+                    incoming().tenantId == existing().tenantId &&
+                    incoming().siteSlug == existing().siteSlug &&
+                    incoming().createdAt == existing().createdAt &&
+                    incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(leadId) && isVerified() && (isSuperAdmin() || (isTenantAdmin() && belongsToUserTenant(existing())));
+    }
+
+    // --- Custom Domain Mappings (Client Domain -> Academy Site & Portal) ---
+    match /domain_mappings/{domainKey} {
+      allow get: if isValidDomainId(domainKey);
+      allow list: if isSignedIn() && isSuperAdmin();
+      allow create: if isValidDomainId(domainKey) && isVerified() && isTenantAdmin() &&
+                    isValidDomainMapping(incoming()) &&
+                    incoming().domain == domainKey &&
+                    (isSuperAdmin() || incoming().tenantId == userTenantId());
+      allow update: if isValidDomainId(domainKey) && isVerified() && isTenantAdmin() &&
+                    isValidDomainMapping(incoming()) &&
+                    incoming().domain == domainKey &&
+                    (isSuperAdmin() || (
+                      belongsToUserTenant(existing()) &&
+                      incoming().tenantId == existing().tenantId
+                    ));
+      allow delete: if isValidDomainId(domainKey) && isVerified() && (isSuperAdmin() || (isTenantAdmin() && belongsToUserTenant(existing())));
+    }
+
     // --- Catch-all fallback for other tenant-specific entities ---
     match /{collectionName}/{docId} {
-      allow read: if !(collectionName in ['licenses', 'users', 'roles']) && isVerified() && belongsToUserTenant(existing());
-      allow create: if !(collectionName in ['licenses', 'users', 'roles']) && isTenantStaff() && incoming().get('tenantId', '') == userTenantId();
-      allow update, delete: if !(collectionName in ['licenses', 'users', 'roles']) && isTenantAdmin() && belongsToUserTenant(existing());
+      allow read: if !(collectionName in ['licenses', 'users', 'roles', 'academy_sites', 'website_leads', 'domain_mappings', 'super_admins']) && isVerified() && belongsToUserTenant(existing());
+      allow create: if !(collectionName in ['licenses', 'users', 'roles', 'academy_sites', 'website_leads', 'domain_mappings', 'super_admins']) && isTenantStaff() && incoming().get('tenantId', '') == userTenantId();
+      allow update, delete: if !(collectionName in ['licenses', 'users', 'roles', 'academy_sites', 'website_leads', 'domain_mappings', 'super_admins']) && isTenantAdmin() && belongsToUserTenant(existing());
     }
   }
 }

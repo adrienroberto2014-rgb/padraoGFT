@@ -16,7 +16,9 @@ import {
   Sun,
   Moon,
   FileText,
-  ClipboardCheck
+  ClipboardCheck,
+  Globe,
+  ArrowLeft
 } from 'lucide-react';
 import { Toaster, toast } from 'react-hot-toast';
 import { motion, AnimatePresence } from 'motion/react';
@@ -64,11 +66,22 @@ import { ReportsView } from './components/Financeiro/ReportsView';
 import { SuperAdminView } from './components/SuperAdmin/SuperAdminView';
 import { ListaChamadaView } from './components/Chamada/ListaChamadaView';
 import { OfflineStatusBanner } from './components/ui/OfflineStatusBanner';
-import { PWAInstallButton } from './components/PWA/PWAInstallButton';
-import { PWAInstallBanner } from './components/PWA/PWAInstallBanner';
+import { WebsiteBuilderView } from './components/WebsiteBuilder/WebsiteBuilderView';
+import { PublicAcademySiteView } from './components/WebsiteBuilder/PublicAcademySiteView';
+import {
+  DomainMappingRecord,
+  fetchDomainMapping,
+  isPlatformHost,
+  normalizeDomainHost
+} from './infrastructure/firebase/domainMappings';
 import { ShieldCheck, Lock } from 'lucide-react';
 
-const AppContent = () => {
+interface AppContentProps {
+  portalHint?: 'student' | 'staff' | null;
+  onBackToSite?: () => void;
+}
+
+const AppContent: React.FC<AppContentProps> = ({ portalHint = null, onBackToSite }) => {
   const { 
     user, 
     loading: authLoading, 
@@ -82,6 +95,11 @@ const AppContent = () => {
     isCheckInTablet, 
     licenseStatus,
     gymInfo,
+    activeGymSlug,
+    academyPlan,
+    websiteBuilderEnabled,
+    tenantId,
+    exitAcademy,
     syncGymStats,
     loginWithEmail,
     registerWithEmail,
@@ -113,11 +131,12 @@ const AppContent = () => {
     localStorage.setItem('darkMode', isDarkMode.toString());
   }, [isDarkMode]);
   
-  // Data Hooks - Disable unnecessary management listeners when running on tablet
-  const isFullApp = !isCheckInTablet;
+  // Separate Super Admin CMS session from individual Academy Management session
+  const isCmsSession = isSuperAdmin && !activeGymSlug;
+  const isFullApp = !isCheckInTablet && !isCmsSession;
 
   const { belts } = useBelts(isFullApp);
-  const { students: studentsData, loading: studentsLoading } = useStudents(!!user && isFullApp, isAdmin || permissions.students, user?.email);
+  const { students: studentsData } = useStudents(!!user && isFullApp, isAdmin || permissions.students, user?.email);
   const students = studentsData || [];
   const { classes } = useClasses(!!user && isFullApp);
   const { instructors } = useInstructors(!!user && isFullApp);
@@ -126,19 +145,17 @@ const AppContent = () => {
   const { sales } = useSales(!!user && isFullApp);
   const { users } = useUsers(isFullApp && (isAdmin || permissions.users));
   const { expenses } = useExpenses(isFullApp && (isAdmin || permissions.finance));
-  const { settings, secrets } = useSettings();
-  const { licenses } = useLicenses(isFullApp && isSuperAdmin);
+  const { settings } = useSettings();
 
   // Derive linked student IDs for secure data fetching (for parents/students)
   const myStudentIds = React.useMemo(() => {
     if (!isFullApp) return [];
-    const isAdminOrStaff = isAdmin || permissions.students;
     if (!students || students.length === 0) return [];
     
     // For students/parents, we filter by email
     const linked = students.filter(s => s.email === user?.email);
     return linked.map(s => s.id);
-  }, [students, user?.email, isAdmin, permissions.students, isFullApp]);
+  }, [students, user?.email, isFullApp]);
 
   // Check if current professional user HAS a student record too
   const hasStudentRecord = React.useMemo(() => {
@@ -148,29 +165,26 @@ const AppContent = () => {
     return students.some(s => s.email === user.email);
   }, [students, user?.email, role, isFullApp]);
 
-  const { checkIns, registerCheckIn } = useCheckIn(isFullApp && !!user, isAdmin || permissions.students, (isAdmin || permissions.students) ? undefined : myStudentIds);
-  const { installments } = useInstallments(isFullApp && (isAdmin || permissions.finance));
+  const { checkIns } = useCheckIn(isFullApp && !!user, isAdmin || permissions.students, (isAdmin || permissions.students) ? undefined : myStudentIds);
   const { evaluations } = useEvaluations(isFullApp && !!user, isAdmin || permissions.students, myStudentIds);
   const { graduations } = useGraduations(isFullApp && !!user, isAdmin || permissions.students, myStudentIds);
-  const { payments, processPayment, processMensalidade } = usePayments(isFullApp && !!user, isAdmin || permissions.finance, myStudentIds);
-  const { subscriptions } = useSubscriptions(isFullApp && (isAdmin || permissions.finance));
-  const { invoices } = useInvoices(isFullApp && (isAdmin || permissions.finance));
+  const { payments } = usePayments(isFullApp && !!user, isAdmin || permissions.finance, myStudentIds);
 
   const [dataLoaded, setDataLoaded] = useState(false);
 
   useEffect(() => {
+    setDataLoaded(false);
     if (!isFullApp) {
       setDataLoaded(true);
       return;
     }
-    if (!!user && students.length >= 0) {
-      // Small delay to ensure other hooks also have a chance to start
-      const timer = setTimeout(() => setDataLoaded(true), 1000);
+    if (!!user) {
+      const timer = setTimeout(() => setDataLoaded(true), 600);
       return () => clearTimeout(timer);
     }
-  }, [user, students, isFullApp]);
+  }, [user, tenantId, isFullApp]);
 
-  const isLoading = authLoading || (!!user && !isCheckInTablet && !dataLoaded);
+  const isLoading = authLoading || (!!user && !isCheckInTablet && !isCmsSession && !dataLoaded);
 
   // Sync basic stats to Master DB (for SuperAdmin health check)
   // Use a ref to prevent frequent updates
@@ -195,46 +209,63 @@ const AppContent = () => {
     }
   }, [gymInfo]);
 
-  const menuItems = [
-    { id: 'dashboard', label: 'Dashboard', icon: TrendingUp, permission: 'dashboard' },
-    { id: 'students', label: 'Alunos', icon: Users, permission: 'students' },
-    { id: 'chamada', label: 'Lista de Chamada', icon: ClipboardCheck, permission: 'students' },
-    { id: 'instructors', label: 'Professores', icon: UserCheck, permission: 'instructors' },
-    { id: 'classes', label: 'Aulas', icon: Calendar, permission: 'classes' },
-    { id: 'plans', label: 'Planos', icon: Package, permission: 'finance' },
-    { id: 'mensalidades', label: 'Mensalidades', icon: DollarSign, permission: 'mensalidades' },
-    { id: 'checkin', label: 'Check-in', icon: Scan, permission: 'checkin' },
-    { id: 'users', label: 'Acessos', icon: ShieldAlert, permission: 'users' },
-    { id: 'finance', label: 'Financeiro', icon: CreditCard, permission: 'finance' },
-    { id: 'reports', label: 'Relatórios', icon: FileText, permission: 'finance' },
-    { id: 'inventory', label: 'Estoque', icon: ShoppingCart, permission: 'inventory' },
-    ...(isSuperAdmin ? [{ id: 'superadmin', label: 'Super Admin', icon: ShieldCheck, permission: 'all' }] : []),
-    { id: 'settings', label: 'Configurações', icon: Settings, permission: 'settings' },
-  ];
+  const menuItems = React.useMemo(() => {
+    const items = [
+      { id: 'dashboard', label: 'Dashboard', icon: TrendingUp, permission: 'dashboard' },
+      { id: 'students', label: 'Alunos', icon: Users, permission: 'students' },
+      { id: 'chamada', label: 'Lista de Chamada', icon: ClipboardCheck, permission: 'students' },
+      { id: 'instructors', label: 'Professores', icon: UserCheck, permission: 'instructors' },
+      { id: 'classes', label: 'Aulas', icon: Calendar, permission: 'classes' },
+      { id: 'plans', label: 'Planos', icon: Package, permission: 'finance' },
+      { id: 'mensalidades', label: 'Mensalidades', icon: DollarSign, permission: 'mensalidades' },
+      { id: 'checkin', label: 'Check-in', icon: Scan, permission: 'checkin' },
+      { id: 'users', label: 'Acessos', icon: ShieldAlert, permission: 'users' },
+      { id: 'finance', label: 'Financeiro', icon: CreditCard, permission: 'finance' },
+      { id: 'reports', label: 'Relatórios', icon: FileText, permission: 'finance' },
+      { id: 'inventory', label: 'Estoque', icon: ShoppingCart, permission: 'inventory' },
+      ...(websiteBuilderEnabled
+        ? [{ id: 'website', label: 'Construtor de Site', icon: Globe, permission: 'website' }]
+        : []),
+      { id: 'settings', label: 'Configurações', icon: Settings, permission: 'settings' },
+    ];
+    return items;
+  }, [websiteBuilderEnabled]);
+
+  const hasItemPermission = React.useCallback(
+    (item: { id: string; permission?: string }) => {
+      if (!item.permission) return true;
+      if (item.id === 'website') {
+        return permissions.website ?? permissions.settings;
+      }
+      return Boolean(permissions[item.permission]);
+    },
+    [permissions]
+  );
+
+  useEffect(() => {
+    if (!websiteBuilderEnabled && activeTab === 'website') {
+      setActiveTab('dashboard');
+    }
+  }, [websiteBuilderEnabled, activeTab]);
 
   // Redirect to first permitted tab if active tab doesn't have recourse or permission
   useEffect(() => {
     if (user && !isAdmin && role !== 'user' && !isSuperAdmin) {
       const activeItem = menuItems.find(item => item.id === activeTab);
-      if (activeItem && activeItem.permission && !permissions[activeItem.permission]) {
-        const firstPermitted = menuItems.find(item => !item.permission || permissions[item.permission || '']);
+      if (activeItem && !hasItemPermission(activeItem)) {
+        const firstPermitted = menuItems.find(item => hasItemPermission(item));
         if (firstPermitted) {
           setActiveTab(firstPermitted.id);
         }
       }
     }
-  }, [activeTab, permissions, role, user, isAdmin, isSuperAdmin]);
+  }, [activeTab, hasItemPermission, role, user, isAdmin, isSuperAdmin, menuItems]);
 
   if (authLoading) return <LoadingOverlay isLoading={true} message="Autenticando..." />;
 
   if (!user) {
     return (
       <div className="min-h-screen bg-[#F9F9F7] flex flex-col items-center justify-center p-6 relative overflow-hidden">
-        {/* PWA Install Button on top right */}
-        <div className="absolute top-6 right-6 z-20">
-          <PWAInstallButton variant="login" />
-        </div>
-
         {/* Decorative elements */}
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-gray-100 rounded-full blur-[120px] opacity-50" />
         <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-gray-200 rounded-full blur-[120px] opacity-30" />
@@ -251,7 +282,11 @@ const AppContent = () => {
                     {gymInfo.name}
                   </h1>
                   <p className="text-gray-500 font-medium tracking-[0.2em] uppercase text-[9px] truncate max-w-xs mx-auto">
-                    Unidade Oficial • {gymInfo.slug}
+                    {portalHint === 'student'
+                      ? 'Portal do Aluno e Responsável'
+                      : portalHint === 'staff'
+                      ? 'Portal do Professor e Equipe'
+                      : `Unidade Oficial • ${gymInfo.slug}`}
                   </p>
                 </>
               ) : (
@@ -263,6 +298,28 @@ const AppContent = () => {
                 </>
               )}
             </div>
+            {(onBackToSite || gymInfo?.slug) && (
+              <div>
+                {onBackToSite ? (
+                  <button
+                    type="button"
+                    onClick={onBackToSite}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-black transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Voltar para o site da academia
+                  </button>
+                ) : (
+                  <a
+                    href={`${window.location.origin}/?site=${gymInfo?.slug}`}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-black transition-colors"
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    Visitar site da academia
+                  </a>
+                )}
+              </div>
+            )}
           </div>
 
           <form 
@@ -426,6 +483,18 @@ const AppContent = () => {
     );
   }
 
+  if (isCmsSession) {
+    return (
+      <>
+        <Toaster position="top-right" />
+        <SuperAdminView
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+        />
+      </>
+    );
+  }
+
   if (!isApproved && !isAdmin && !isSuperAdmin) {
     return (
       <div className="min-h-screen bg-black flex flex-col items-center justify-center p-4 text-center">
@@ -532,8 +601,15 @@ const AppContent = () => {
         return <ReportsView />;
       case 'inventory':
         return <InventoryView />;
-      case 'superadmin':
-        return <SuperAdminView />;
+      case 'website':
+        return (
+          <WebsiteBuilderView
+            classesData={classes}
+            instructorsData={instructors}
+            plansData={plans}
+            settings={settings}
+          />
+        );
       case 'settings':
         return <SettingsView 
           allData={{ 
@@ -577,24 +653,38 @@ const AppContent = () => {
         isSidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
       )}>
         <div className="h-full flex flex-col p-4">
-          <div className="mb-10 px-2 flex items-center gap-3">
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('dashboard');
+                setSidebarOpen(false);
+                exitAcademy();
+              }}
+              className="mb-4 w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-semibold hover:opacity-90 transition-opacity"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Voltar ao CMS
+            </button>
+          )}
+          <div className="mb-8 px-2 flex items-center gap-3">
             <div className="w-10 h-10 bg-zinc-900 dark:bg-white rounded-xl flex items-center justify-center shadow-lg overflow-hidden p-1.5 transition-transform hover:scale-105">
               <Logo size="sm" settings={settings} />
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col min-w-0">
               {gymInfo ? (
                 <>
                   <span className="text-sm font-display font-bold text-zinc-900 dark:text-white tracking-tight leading-none truncate max-w-[120px]">
                     {gymInfo.name}
                   </span>
                   <span className="text-[9px] tracking-wider font-bold text-zinc-400 uppercase truncate">
-                    {gymInfo.slug}
+                    {gymInfo.slug} · {academyPlan}
                   </span>
                 </>
               ) : (
                 <>
                   <span className="text-sm font-display font-bold text-zinc-900 dark:text-white tracking-tight leading-none">DojoSync</span>
-                  <span className="text-[9px] tracking-wider font-bold text-zinc-400 uppercase">Admin Master</span>
+                  <span className="text-[9px] tracking-wider font-bold text-zinc-400 uppercase">Painel da Unidade</span>
                 </>
               )}
             </div>
@@ -610,7 +700,7 @@ const AppContent = () => {
             {menuItems.map(item => {
               if (isAdmin) {
                 // Show all
-              } else if (item.permission && !permissions[item.permission]) {
+              } else if (!hasItemPermission(item)) {
                 return null;
               }
               
@@ -663,7 +753,6 @@ const AppContent = () => {
           </nav>
 
           <div className="pt-4 mt-4 border-t border-zinc-200/50 dark:border-white/5 space-y-2">
-            <PWAInstallButton variant="sidebar" showAlwaysIfGuideAvailable={true} />
 
             <div className="flex items-center gap-3 px-3 py-2.5 mb-2 bg-zinc-50 dark:bg-white/5 rounded-xl border border-zinc-100 dark:border-white/5">
               <div className="w-8 h-8 rounded-lg bg-zinc-200 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 font-bold overflow-hidden text-xs">
@@ -675,8 +764,8 @@ const AppContent = () => {
                   {role === 'admin' || role === 'tenant_admin' ? 'Administrador' : 
                    role === 'professor' ? 'Professor' : 
                    role === 'receptionist' ? 'Recepcionista' : 
-                   role === 'superadmin' ? 'Super Admin' : 
-                   role === 'checkin_tablet' ? 'Tablet Check-in' : 'Aluno'}
+                   role === 'checkin_tablet' ? 'Tablet Check-in' : 
+                   role === 'user' ? 'Aluno' : 'Colaborador'}
                 </p>
               </div>
             </div>
@@ -716,7 +805,19 @@ const AppContent = () => {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <PWAInstallButton variant="compact" showAlwaysIfGuideAvailable={true} />
+              {isSuperAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('dashboard');
+                    exitAcademy();
+                  }}
+                  className="px-3 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-white rounded-xl text-xs font-semibold flex items-center gap-1"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  CMS
+                </button>
+              )}
               <button 
                 onClick={() => setSidebarOpen(true)} 
                 className="p-2.5 bg-zinc-900 text-white rounded-xl shadow-lg active:scale-95 transition-all"
@@ -727,7 +828,6 @@ const AppContent = () => {
           </header>
           <div className="animate-in fade-in slide-in-from-bottom-2 duration-700 space-y-6">
             <OfflineStatusBanner />
-            <PWAInstallBanner />
             {renderContent()}
           </div>
         </div>
@@ -737,10 +837,151 @@ const AppContent = () => {
 };
 
 export default function App() {
+  const urlState = React.useMemo(() => {
+    if (typeof window === 'undefined') {
+      return {
+        publicSiteSlug: null as string | null,
+        explicitGymSlug: null as string | null,
+        domainParam: null as string | null,
+        portalParam: null as string | null
+      };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const site = params.get('site')?.trim() || null;
+    const gym = params.get('gym')?.trim() || null;
+    const domain = params.get('domain')?.trim() || null;
+    const portal = params.get('portal')?.trim() || null;
+    return {
+      publicSiteSlug: site,
+      explicitGymSlug: gym,
+      domainParam: domain,
+      portalParam: portal
+    };
+  }, []);
+
+  const targetCustomHost = React.useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    if (urlState.domainParam) return normalizeDomainHost(urlState.domainParam);
+    if (!isPlatformHost(window.location.hostname)) {
+      return normalizeDomainHost(window.location.hostname);
+    }
+    return '';
+  }, [urlState.domainParam]);
+
+  const [checkingDomain, setCheckingDomain] = useState(() => Boolean(targetCustomHost));
+  const [domainMapping, setDomainMapping] = useState<DomainMappingRecord | null>(null);
+  const [domainPortalActive, setDomainPortalActive] = useState(
+    () =>
+      urlState.portalParam === 'student' ||
+      urlState.portalParam === 'staff' ||
+      urlState.portalParam === 'login'
+  );
+  const [portalRoleHint, setPortalRoleHint] = useState<'student' | 'staff' | null>(() =>
+    urlState.portalParam === 'student' || urlState.portalParam === 'staff'
+      ? urlState.portalParam
+      : null
+  );
+
+  useEffect(() => {
+    if (!targetCustomHost) {
+      setCheckingDomain(false);
+      return;
+    }
+    let cancelled = false;
+    setCheckingDomain(true);
+    fetchDomainMapping(targetCustomHost)
+      .then((mapping) => {
+        if (!cancelled) {
+          setDomainMapping(mapping);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCheckingDomain(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [targetCustomHost]);
+
+  if (urlState.publicSiteSlug) {
+    return (
+      <ErrorBoundary>
+        <PublicAcademySiteView siteSlug={urlState.publicSiteSlug} />
+      </ErrorBoundary>
+    );
+  }
+
+  if (checkingDomain) {
+    return (
+      <div className="min-h-screen bg-zinc-50 flex items-center justify-center p-6">
+        <div className="w-8 h-8 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  const shouldRenderCustomDomainSite =
+    Boolean(domainMapping) &&
+    !urlState.explicitGymSlug &&
+    !domainPortalActive &&
+    Boolean(domainMapping?.published) &&
+    Boolean(domainMapping?.websiteBuilderEnabled);
+
+  if (shouldRenderCustomDomainSite && domainMapping) {
+    return (
+      <ErrorBoundary>
+        <PublicAcademySiteView
+          siteSlug={domainMapping.siteSlug}
+          onEnterPortal={(_, roleHint) => {
+            setPortalRoleHint(roleHint || null);
+            setDomainPortalActive(true);
+            if (typeof window !== 'undefined') {
+              const url = new URL(window.location.href);
+              url.searchParams.set('portal', roleHint || 'login');
+              window.history.replaceState({}, '', url.toString());
+            }
+          }}
+        />
+      </ErrorBoundary>
+    );
+  }
+
+  const initialGymSlug = urlState.explicitGymSlug || domainMapping?.siteSlug || null;
+  const canReturnToCustomDomainSite = Boolean(
+    domainMapping && domainMapping.published && domainMapping.websiteBuilderEnabled
+  );
+
   return (
     <ErrorBoundary>
-      <AuthProvider>
-        <AppContent />
+      <AuthProvider
+        initialGymSlug={initialGymSlug}
+        initialGymContext={
+          domainMapping
+            ? {
+                name: domainMapping.academyName,
+                slug: domainMapping.siteSlug,
+                tenantId: domainMapping.tenantId,
+                customDomain: domainMapping.domain,
+                websiteBuilderEnabled: domainMapping.websiteBuilderEnabled
+              }
+            : null
+        }
+      >
+        <AppContent
+          portalHint={portalRoleHint}
+          onBackToSite={
+            canReturnToCustomDomainSite
+              ? () => {
+                  setDomainPortalActive(false);
+                  if (typeof window !== 'undefined') {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('portal');
+                    window.history.replaceState({}, '', url.toString());
+                  }
+                }
+              : undefined
+          }
+        />
       </AuthProvider>
     </ErrorBoundary>
   );

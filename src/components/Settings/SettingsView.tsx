@@ -19,17 +19,27 @@ import {
   Link,
   Check,
   Image as ImageIcon,
-  Smartphone,
-  Monitor,
   Cloud,
-  Link2
+  Link2,
+  FolderSync,
+  FolderOpen,
+  RefreshCw,
+  Search
 } from 'lucide-react';
 import { parseGoogleDriveUrl } from '../../utils/googleDriveHelper';
+import {
+  connectGoogleDrive,
+  getDriveAccessToken,
+  subscribeDriveTokenState,
+  listDriveFolders,
+  listDriveFolderImages,
+  getDriveFolderMetadata,
+  DriveFolderItem
+} from '../../services/googleDriveService';
 import { useAuth } from '../../contexts/AuthContext';
 import { cn, normalizeBeltName } from '../../utils/formatters';
 import { compressImage } from '../../utils/imageCompressor';
 import { Logo } from '../ui/Logo';
-import { PWAInstallButton } from '../PWA/PWAInstallButton';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
@@ -60,7 +70,9 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
   const { belts, saveBelt, deleteBelt } = useBelts();
   const { categories: beltCategories, saveCategory: saveBeltCategory, deleteCategory: deleteBeltCategory } = useBeltCategories();
   const { settings, secrets, updateSettings, updateSecrets } = useSettings();
-  const { backups, saveBackup } = useBackups();
+  const { backups, loading: backupsLoading, error: backupsError, saveBackup, getBackupContent } = useBackups();
+  const [backupActionError, setBackupActionError] = useState<string | null>(null);
+  const autoBackupAttemptedRef = React.useRef(false);
 
   const [newCategoryName, setNewCategoryName] = useState('');
 
@@ -171,10 +183,179 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
     }
   };
 
-  // Google Drive photo link state & handlers
+  // Google Drive photo link & automated folder sync state & handlers
   const [isDriveModalOpen, setIsDriveModalOpen] = useState(false);
   const [driveUrlInput, setDriveUrlInput] = useState('');
   const [driveTitleInput, setDriveTitleInput] = useState('');
+
+  const [hasDriveToken, setHasDriveToken] = useState<boolean>(() => Boolean(getDriveAccessToken()));
+  const [isConnectingDrive, setIsConnectingDrive] = useState(false);
+  const [isSyncingDriveFolder, setIsSyncingDriveFolder] = useState(false);
+  const [isFolderPickerOpen, setIsFolderPickerOpen] = useState(false);
+  const [driveFolders, setDriveFolders] = useState<DriveFolderItem[]>([]);
+  const [isLoadingFolders, setIsLoadingFolders] = useState(false);
+  const [folderSearchQuery, setFolderSearchQuery] = useState('');
+  const [manualFolderInput, setManualFolderInput] = useState('');
+  const [confirmUnlinkFolder, setConfirmUnlinkFolder] = useState(false);
+
+  const driveFolderConfig = settings?.driveFolderConfig || null;
+
+  useEffect(() => {
+    return subscribeDriveTokenState(setHasDriveToken);
+  }, []);
+
+  const syncDriveFolderById = async (folderId: string, providedName?: string, silent: boolean = false) => {
+    const token = getDriveAccessToken();
+    if (!token) {
+      if (!silent) toast.error('Conecte sua conta Google Drive primeiro.');
+      return;
+    }
+
+    setIsSyncingDriveFolder(true);
+    const toastId = silent ? undefined : toast.loading('Sincronizando fotos da pasta do Google Drive...');
+    try {
+      let folderName = providedName;
+      let folderShared = true;
+      try {
+        const meta = await getDriveFolderMetadata(folderId, token);
+        folderName = meta.name || folderName || 'Pasta do Treino';
+        folderShared = Boolean(meta.shared);
+      } catch {
+        folderName = folderName || 'Pasta do Treino';
+      }
+
+      const driveImages = await listDriveFolderImages(folderId, token, folderName);
+
+      // Preserve manual / local photos while replacing previous automated folder sync entries
+      const nonFolderPhotos = (trainingPhotos || []).filter((p: any) => !p.isDriveFolderSync);
+      const updatedPhotos = [...driveImages, ...nonFolderPhotos];
+
+      setTrainingPhotos(updatedPhotos);
+      await updateSettings({
+        trainingPhotos: updatedPhotos,
+        driveFolderConfig: {
+          folderId,
+          folderName,
+          autoSync: true,
+          lastSyncAt: new Date().toISOString(),
+          photoCount: driveImages.length,
+          folderShared
+        }
+      });
+
+      setIsFolderPickerOpen(false);
+      setManualFolderInput('');
+
+      if (!silent) {
+        if (driveImages.length === 0) {
+          toast.success(`Pasta "${folderName}" vinculada, mas nenhuma imagem foi encontrada nela ainda.`, { id: toastId });
+        } else {
+          toast.success(`${driveImages.length} foto(s) sincronizada(s) da pasta "${folderName}"!`, { id: toastId });
+        }
+      }
+    } catch (err: any) {
+      console.error('Erro ao sincronizar pasta do Drive:', err);
+      if (!silent) {
+        toast.error(err?.message || 'Erro ao sincronizar pasta do Google Drive.', { id: toastId });
+      }
+    } finally {
+      setIsSyncingDriveFolder(false);
+    }
+  };
+
+  // Auto-sync Drive folder silently when Admin enters Settings with an active Drive token
+  const autoSyncedFolderRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      hasDriveToken &&
+      driveFolderConfig?.folderId &&
+      driveFolderConfig?.autoSync &&
+      autoSyncedFolderRef.current !== driveFolderConfig.folderId
+    ) {
+      autoSyncedFolderRef.current = driveFolderConfig.folderId;
+      syncDriveFolderById(driveFolderConfig.folderId, driveFolderConfig.folderName, true);
+    }
+  }, [hasDriveToken, driveFolderConfig?.folderId, driveFolderConfig?.autoSync]);
+
+  const handleConnectGoogleDrive = async () => {
+    setIsConnectingDrive(true);
+    try {
+      const { accessToken } = await connectGoogleDrive();
+      toast.success('Google Drive conectado com sucesso!');
+      // Open folder picker immediately after connecting if no folder is configured yet
+      if (driveFolderConfig?.folderId) {
+        await syncDriveFolderById(driveFolderConfig.folderId, driveFolderConfig.folderName, false);
+      } else {
+        setIsFolderPickerOpen(true);
+        setIsLoadingFolders(true);
+        try {
+          const folders = await listDriveFolders(accessToken);
+          setDriveFolders(folders);
+        } finally {
+          setIsLoadingFolders(false);
+        }
+      }
+    } catch (err: any) {
+      if (err?.code === 'auth/popup-closed-by-user') {
+        toast('Autorização cancelada.');
+      } else {
+        toast.error(err?.message || 'Não foi possível conectar ao Google Drive.');
+      }
+    } finally {
+      setIsConnectingDrive(false);
+    }
+  };
+
+  const handleLoadDriveFolders = async (search?: string) => {
+    const token = getDriveAccessToken();
+    if (!token) {
+      toast.error('Conecte sua conta Google Drive primeiro.');
+      return;
+    }
+    setIsFolderPickerOpen(true);
+    setIsLoadingFolders(true);
+    try {
+      const folders = await listDriveFolders(token, search);
+      setDriveFolders(folders);
+    } catch (err: any) {
+      toast.error(err?.message || 'Erro ao listar pastas do Google Drive.');
+    } finally {
+      setIsLoadingFolders(false);
+    }
+  };
+
+  const handleLinkManualFolderUrl = async () => {
+    const raw = manualFolderInput.trim();
+    if (!raw) return;
+
+    const parsed = parseGoogleDriveUrl(raw);
+    let folderId = parsed.isFolder && parsed.fileId ? parsed.fileId : '';
+    if (!folderId && /^[a-zA-Z0-9_-]{15,}$/.test(raw)) {
+      folderId = raw;
+    }
+
+    if (!folderId) {
+      toast.error('Cole o link de uma pasta do Google Drive (ex: https://drive.google.com/drive/folders/...).');
+      return;
+    }
+
+    await syncDriveFolderById(folderId);
+  };
+
+  const handleUnlinkDriveFolder = async () => {
+    const nonFolderPhotos = (trainingPhotos || []).filter((p: any) => !p.isDriveFolderSync);
+    setTrainingPhotos(nonFolderPhotos);
+    setConfirmUnlinkFolder(false);
+    try {
+      await updateSettings({
+        trainingPhotos: nonFolderPhotos,
+        driveFolderConfig: null
+      });
+      toast.success('Pasta do Google Drive desvinculada.');
+    } catch {
+      toast.error('Erro ao desvincular pasta.');
+    }
+  };
 
   const handleAddDriveLink = async () => {
     const raw = driveUrlInput.trim();
@@ -189,8 +370,13 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
       return;
     }
 
-    if (parsed.isFolder) {
-      toast.error('Links de pastas completas requerem a sincronização do Drive. Por enquanto, cole o link individual de cada foto compartilhada.');
+    if (parsed.isFolder && parsed.fileId) {
+      if (hasDriveToken) {
+        setIsDriveModalOpen(false);
+        await syncDriveFolderById(parsed.fileId);
+        return;
+      }
+      toast.error('Para pastas completas, use o painel "Modo Pasta Automatizada" acima e conecte sua conta Google.');
       return;
     }
 
@@ -317,72 +503,149 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
     }
   };
 
+  const sanitizeForCloudBackup = (raw: any) => {
+    const cleanValue = (val: any): any => {
+      if (val === null || val === undefined) return val;
+      if (typeof val === 'string') {
+        if (val.startsWith('data:image/') && val.length > 4096) {
+          return '[imagem_base64_omitida_na_nuvem]';
+        }
+        return val;
+      }
+      if (typeof val !== 'object') return val;
+      if (val instanceof Date) return val.toISOString();
+      if (typeof val.toDate === 'function') {
+        try { return val.toDate().toISOString(); } catch { return String(val); }
+      }
+      if (typeof val.seconds === 'number') {
+        return new Date(val.seconds * 1000).toISOString();
+      }
+      if (Array.isArray(val)) {
+        return val.map(cleanValue);
+      }
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(val)) {
+        if (v !== undefined) {
+          out[k] = cleanValue(v);
+        }
+      }
+      return out;
+    };
+    return cleanValue(raw);
+  };
+
   const handleCloudBackup = async (type: 'Manual' | 'Automatic' = 'Manual') => {
-    if (!allData) return;
+    if (!allData) {
+      if (type === 'Manual') toast.error('Nenhum dado carregado para backup.');
+      return;
+    }
     setIsGeneratingBackupLocal(true);
+    setBackupActionError(null);
     const loadingToast = type === 'Manual' ? toast.loading("Gerando backup na nuvem...") : null;
 
     try {
-      const backupData = JSON.stringify(allData);
+      const sanitized = sanitizeForCloudBackup(allData);
+      const backupData = JSON.stringify(sanitized);
       const fileName = `OssManager_Backup_${new Date().toISOString().replace(/:/g, '-')}.json`;
-      
+
       await saveBackup({
         fileName,
         size: new Blob([backupData]).size,
         type,
         collections: Object.keys(allData),
-        data: backupData // Storing small stringified JSON for demo, usually one would use storage
+        data: backupData
       });
 
       if (loadingToast) toast.success("Backup salvo na nuvem!", { id: loadingToast });
-    } catch (error) {
+    } catch (error: any) {
       console.error("Backup error:", error);
-      if (loadingToast) toast.error("Erro ao salvar backup.", { id: loadingToast });
+      const msg = error?.message || 'Erro desconhecido ao salvar backup.';
+      setBackupActionError(msg);
+      if (loadingToast) toast.error(`Erro ao salvar backup: ${msg}`, { id: loadingToast });
     } finally {
       setIsGeneratingBackupLocal(false);
     }
   };
 
-  // Automatic backup check
+  // Automatic backup check (waits for backups query to settle, runs once per session)
   useEffect(() => {
-    if (activeSubTab === 'data' && backups.length >= 0) {
-      const lastAutomatic = backups.find(b => b.type === 'Automatic');
-      const shouldBackup = !lastAutomatic || 
-        (new Date().getTime() - (lastAutomatic.createdAt?.toDate?.() || new Date()).getTime() > 24 * 60 * 60 * 1000);
-      
-      if (shouldBackup && !isGeneratingBackupLocal) {
-        handleCloudBackup('Automatic');
-      }
+    if (activeSubTab !== 'data' || backupsLoading || autoBackupAttemptedRef.current || !allData) {
+      return;
     }
-  }, [activeSubTab, backups]);
+
+    const lastAutomatic = backups.find(b => b.type === 'Automatic');
+    const lastMs = lastAutomatic?.createdAt?.toDate
+      ? lastAutomatic.createdAt.toDate().getTime()
+      : (lastAutomatic ? Date.now() : 0);
+
+    const shouldBackup = !lastAutomatic || (Date.now() - lastMs > 24 * 60 * 60 * 1000);
+
+    if (shouldBackup && !isGeneratingBackupLocal) {
+      autoBackupAttemptedRef.current = true;
+      handleCloudBackup('Automatic');
+    } else if (lastAutomatic) {
+      autoBackupAttemptedRef.current = true;
+    }
+  }, [activeSubTab, backupsLoading, backups, allData, isGeneratingBackupLocal]);
 
   const handleExportAllData = () => {
-    if (!allData) return;
+    if (!allData) {
+      toast.error("Dados ainda não carregados.");
+      return;
+    }
     try {
       const wb = XLSX.utils.book_new();
-      
-      // Add each collection as a sheet
+      let sheetCount = 0;
+
       Object.entries(allData).forEach(([name, data]) => {
         if (Array.isArray(data) && data.length > 0) {
-          const ws = XLSX.utils.json_to_sheet(data.map(item => {
-            const newItem = { ...item };
-            // Flatten timestamps
-            Object.keys(newItem).forEach(key => {
-              if (newItem[key]?.seconds) {
-                newItem[key] = new Date(newItem[key].seconds * 1000).toLocaleString();
+          const sanitizedRows = data.map(item => {
+            const newItem: Record<string, any> = {};
+            Object.entries(item || {}).forEach(([key, val]: [string, any]) => {
+              if (val === undefined || val === null) {
+                newItem[key] = '';
+              } else if (typeof val?.toDate === 'function') {
+                try { newItem[key] = val.toDate().toLocaleString(); } catch { newItem[key] = ''; }
+              } else if (typeof val?.seconds === 'number') {
+                newItem[key] = new Date(val.seconds * 1000).toLocaleString();
+              } else if (val instanceof Date) {
+                newItem[key] = val.toLocaleString();
+              } else if (typeof val === 'string') {
+                if (val.startsWith('data:image/')) {
+                  newItem[key] = '[Imagem Base64]';
+                } else {
+                  newItem[key] = val.length > 32000 ? `${val.slice(0, 32000)}...` : val;
+                }
+              } else if (Array.isArray(val) || typeof val === 'object') {
+                if (key === 'faceDescriptor') {
+                  newItem[key] = '[Biometria Facial]';
+                } else {
+                  const str = JSON.stringify(val);
+                  newItem[key] = str.length > 32000 ? `${str.slice(0, 32000)}...` : str;
+                }
+              } else {
+                newItem[key] = val;
               }
             });
             return newItem;
-          }));
-          XLSX.utils.book_append_sheet(wb, ws, name.charAt(0).toUpperCase() + name.slice(1));
+          });
+
+          const ws = XLSX.utils.json_to_sheet(sanitizedRows);
+          XLSX.utils.book_append_sheet(wb, ws, (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, 31));
+          sheetCount += 1;
         }
       });
+
+      if (sheetCount === 0) {
+        toast.error("Não há registros nas tabelas para exportar.");
+        return;
+      }
 
       XLSX.writeFile(wb, `OssManager_Backup_${new Date().toISOString().split('T')[0]}.xlsx`);
       toast.success("Exportação concluída!");
     } catch (error) {
       console.error("Export error:", error);
-      toast.error("Erro ao exportar dados.");
+      toast.error("Erro ao exportar dados para Excel.");
     }
   };
 
@@ -694,6 +957,235 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
               </div>
             </div>
 
+            {/* Modo Pasta Automatizada (Google Drive API) */}
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-blue-500/10 via-indigo-500/5 to-transparent border border-blue-500/20 space-y-4">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="w-11 h-11 rounded-2xl bg-blue-600/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                    <FolderSync className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-base font-bold text-gray-900 dark:text-white">
+                        Modo Pasta Automatizada (Google Drive)
+                      </h3>
+                      {driveFolderConfig?.folderId && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold">
+                          <Check className="w-3 h-3" /> Ativo
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5 leading-relaxed">
+                      Escolha uma pasta do Google Drive e todas as fotos adicionadas nela serão sincronizadas automaticamente para o tablet — com <strong>0% de uso</strong> da cota de imagens do banco.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {!hasDriveToken ? (
+                    <button
+                      type="button"
+                      onClick={handleConnectGoogleDrive}
+                      disabled={isConnectingDrive}
+                      className="gsi-material-button inline-flex items-center gap-3 px-4 py-2.5 bg-white hover:bg-gray-50 text-gray-800 border border-gray-300 rounded-xl font-medium text-sm shadow-sm transition-all disabled:opacity-60"
+                    >
+                      <div className="w-5 h-5 shrink-0">
+                        <svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" style={{ display: 'block' }}>
+                          <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                          <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                          <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                          <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+                          <path fill="none" d="M0 0h48v48H0z" />
+                        </svg>
+                      </div>
+                      <span>{isConnectingDrive ? 'Conectando...' : 'Sign in with Google'}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleLoadDriveFolders()}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow-md transition-all"
+                      >
+                        <FolderOpen className="w-4 h-4" />
+                        <span>{driveFolderConfig?.folderId ? 'Trocar Pasta' : 'Escolher Pasta do Drive'}</span>
+                      </button>
+
+                      {driveFolderConfig?.folderId && (
+                        <button
+                          type="button"
+                          onClick={() => syncDriveFolderById(driveFolderConfig.folderId, driveFolderConfig.folderName, false)}
+                          disabled={isSyncingDriveFolder}
+                          className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl font-bold text-xs shadow-md transition-all"
+                        >
+                          <RefreshCw className={cn("w-4 h-4", isSyncingDriveFolder && "animate-spin")} />
+                          <span>{isSyncingDriveFolder ? 'Sincronizando...' : 'Sincronizar Agora'}</span>
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {driveFolderConfig?.folderId && (
+                <div className="p-3.5 rounded-xl bg-white/70 dark:bg-black/30 border border-blue-500/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                      <FolderOpen className="w-4 h-4 text-blue-500" />
+                      <span>Pasta vinculada: {driveFolderConfig.folderName || driveFolderConfig.folderId}</span>
+                    </p>
+                    <p className="text-gray-500 dark:text-gray-400 text-[11px]">
+                      {driveFolderConfig.photoCount ?? 0} foto(s) sincronizada(s)
+                      {driveFolderConfig.lastSyncAt && ` • Última sincronização: ${format(new Date(driveFolderConfig.lastSyncAt), 'dd/MM/yyyy HH:mm')}`}
+                    </p>
+                    {driveFolderConfig.folderShared === false && (
+                      <p className="text-amber-600 dark:text-amber-400 text-[11px] font-semibold pt-1">
+                        Dica: Compartilhe esta pasta no Google Drive como "Qualquer pessoa com o link pode ver" para que o tablet exiba todas as imagens mesmo sem login Google no balcão.
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setConfirmUnlinkFolder(true)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-rose-600 hover:bg-rose-500/10 transition-colors self-start sm:self-center"
+                  >
+                    Desvincular Pasta
+                  </button>
+                </div>
+              )}
+
+              {confirmUnlinkFolder && (
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <span className="text-rose-700 dark:text-rose-300 font-semibold">
+                    Deseja desvincular a pasta "{driveFolderConfig?.folderName}" e remover suas fotos sincronizadas do protetor de tela?
+                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmUnlinkFolder(false)}
+                      className="px-3 py-1.5 rounded-lg bg-white/60 dark:bg-white/10 font-bold text-gray-700 dark:text-gray-200"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleUnlinkDriveFolder}
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold hover:bg-rose-700"
+                    >
+                      Confirmar Desvínculo
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Seletor de Pasta do Google Drive */}
+              {isFolderPickerOpen && hasDriveToken && (
+                <div className="p-4 rounded-2xl bg-white dark:bg-zinc-950 border border-blue-500/30 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                      <FolderOpen className="w-4 h-4 text-blue-500" />
+                      Selecione uma Pasta do seu Google Drive
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => setIsFolderPickerOpen(false)}
+                      className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-white"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Busca nas pastas */}
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        placeholder="Buscar pasta pelo nome..."
+                        value={folderSearchQuery}
+                        onChange={(e) => setFolderSearchQuery(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleLoadDriveFolders(folderSearchQuery);
+                          }
+                        }}
+                        className="w-full pl-9 pr-3 py-2 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-zinc-900 text-xs text-gray-900 dark:text-white"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleLoadDriveFolders(folderSearchQuery)}
+                      className="px-4 py-2 rounded-xl bg-gray-900 dark:bg-white text-white dark:text-black text-xs font-bold"
+                    >
+                      Buscar
+                    </button>
+                  </div>
+
+                  {isLoadingFolders ? (
+                    <div className="py-6 text-center text-xs text-gray-500 flex items-center justify-center gap-2">
+                      <RefreshCw className="w-4 h-4 animate-spin text-blue-500" />
+                      <span>Carregando suas pastas do Google Drive...</span>
+                    </div>
+                  ) : driveFolders.length > 0 ? (
+                    <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pr-1">
+                      {driveFolders.map((folder) => (
+                        <button
+                          key={folder.id}
+                          type="button"
+                          disabled={isSyncingDriveFolder}
+                          onClick={() => syncDriveFolderById(folder.id, folder.name, false)}
+                          className={cn(
+                            "p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 hover:border-blue-500 hover:bg-blue-500/5",
+                            driveFolderConfig?.folderId === folder.id
+                              ? "border-emerald-500 bg-emerald-500/5"
+                              : "border-gray-200 dark:border-white/10"
+                          )}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <FolderOpen className="w-4 h-4 text-blue-500 shrink-0" />
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold text-gray-900 dark:text-white truncate">{folder.name}</p>
+                              <p className="text-[10px] text-gray-400">
+                                {folder.shared ? 'Compartilhada' : 'Privada'}
+                              </p>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-bold text-blue-600 dark:text-blue-400 shrink-0">
+                            Selecionar
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-gray-500 text-center py-4">
+                      Nenhuma pasta encontrada. Você também pode colar o link da pasta abaixo.
+                    </p>
+                  )}
+
+                  {/* Colar link direto da pasta */}
+                  <div className="pt-2 border-t border-gray-100 dark:border-white/10 flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      placeholder="Ou cole o link da pasta: https://drive.google.com/drive/folders/..."
+                      value={manualFolderInput}
+                      onChange={(e) => setManualFolderInput(e.target.value)}
+                      className="flex-1 px-3 py-2 rounded-xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-zinc-900 text-xs text-gray-900 dark:text-white font-mono"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleLinkManualFolderUrl}
+                      disabled={!manualFolderInput.trim() || isSyncingDriveFolder}
+                      className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                    >
+                      Vincular Link da Pasta
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Dica de compressão e Google Drive */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-700 dark:text-blue-300 flex items-start gap-3">
@@ -851,59 +1343,6 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 </div>
               )}
             </AnimatePresence>
-          </div>
-
-          {/* Instalação do Aplicativo (PWA) */}
-          <div className="p-8 bg-white dark:bg-zinc-900 border border-gray-100 dark:border-white/10 rounded-[32px] shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-red-600 to-rose-700 flex items-center justify-center text-white shadow-lg shadow-red-600/30 shrink-0">
-                  <Smartphone className="w-6 h-6" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-bold text-gray-900 dark:text-white">Instalar Aplicativo no Dispositivo (PWA)</h2>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Instale o OssManager diretamente pelo navegador no Tablet, Celular ou Computador sem precisar de loja de aplicativos.
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <PWAInstallButton variant="primary" showAlwaysIfGuideAvailable={true} />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/5 border border-zinc-100 dark:border-white/5 space-y-2">
-                <div className="flex items-center gap-2 font-bold text-xs text-gray-900 dark:text-white">
-                  <Smartphone className="w-4 h-4 text-red-600" />
-                  <span>Tablet de Check-in</span>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-                  Ao instalar no tablet, as barras de navegação do navegador somem e o sistema roda como tela cheia em modo quiosque contínuo.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/5 border border-zinc-100 dark:border-white/5 space-y-2">
-                <div className="flex items-center gap-2 font-bold text-xs text-gray-900 dark:text-white">
-                  <Monitor className="w-4 h-4 text-blue-600" />
-                  <span>Computador / Recepção</span>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-                  Cria um atalho dedicado na área de trabalho e barra de tarefas do Windows ou Mac, iniciando imediatamente com um clique.
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-white/5 border border-zinc-100 dark:border-white/5 space-y-2">
-                <div className="flex items-center gap-2 font-bold text-xs text-gray-900 dark:text-white">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>Cache & Modo Offline</span>
-                </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
-                  Os arquivos essenciais e a fila de check-in ficam gravados localmente no dispositivo para garantir que o sistema não trave com oscilações.
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       )}
@@ -1158,12 +1597,21 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                 <button 
                   onClick={() => handleCloudBackup('Manual')}
                   disabled={isGeneratingBackupLocal}
-                  className="px-6 py-3 bg-black text-white dark:bg-white dark:text-black font-bold rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all flex items-center gap-2 italic uppercase tracking-tighter text-xs"
+                  className="px-6 py-3 bg-black text-white dark:bg-white dark:text-black font-bold rounded-2xl hover:bg-gray-800 dark:hover:bg-gray-200 transition-all flex items-center gap-2 italic uppercase tracking-tighter text-xs disabled:opacity-50"
                 >
                   <div className={cn("w-2 h-2 rounded-full bg-emerald-400 animate-pulse", isGeneratingBackupLocal && "bg-gray-400")} />
                   {isGeneratingBackupLocal ? 'Gerando...' : 'Backup Instantâneo'}
                 </button>
               </div>
+
+            {(backupActionError || backupsError) && (
+              <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-xs text-rose-600 dark:text-rose-400 flex items-start gap-3">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <div>
+                  <span className="font-bold">Aviso no Backup:</span> {backupActionError || backupsError}
+                </div>
+              </div>
+            )}
             
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button 
@@ -1179,12 +1627,22 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
 
               <button 
                 onClick={() => {
-                  const jsonString = `data:text/json;chatset=utf-8,${encodeURIComponent(JSON.stringify(allData, null, 2))}`;
-                  const link = document.createElement("a");
-                  link.href = jsonString;
-                  link.download = `OssManager_Backup_${new Date().toISOString().split('T')[0]}.json`;
-                  link.click();
-                  toast.success("Backup JSON baixado!");
+                  try {
+                    const jsonPayload = JSON.stringify(allData || {}, null, 2);
+                    const blob = new Blob([jsonPayload], { type: 'application/json;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.download = `OssManager_Backup_${new Date().toISOString().split('T')[0]}.json`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    toast.success("Backup JSON baixado!");
+                  } catch (err) {
+                    console.error("JSON export error:", err);
+                    toast.error("Erro ao exportar backup JSON.");
+                  }
                 }}
                 className="flex flex-col items-center justify-center p-8 bg-gray-50 dark:bg-white/5 rounded-[32px] border border-gray-100 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 transition-all group"
               >
@@ -1192,7 +1650,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                   <FileJson className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                 </div>
                 <span className="font-bold text-gray-900 dark:text-white">Exportar JSON</span>
-                <span className="text-[10px] text-gray-400 font-bold uppercase mt-1">Desenvolvedor</span>
+                <span className="text-[10px] text-gray-400 font-bold uppercase mt-1">Completo (Local)</span>
               </button>
             </div>
 
@@ -1213,7 +1671,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                       <tr key={backup.id} className="hover:bg-gray-50/50 dark:hover:bg-white/5 transition-colors">
                         <td className="px-6 py-4">
                           <p className="text-xs font-black text-gray-900 dark:text-white">
-                            {backup.createdAt?.toDate ? format(backup.createdAt.toDate(), 'dd/MM/yyyy HH:mm') : 'Pendente...'}
+                            {backup.createdAt?.toDate ? format(backup.createdAt.toDate(), 'dd/MM/yyyy HH:mm') : 'Agora'}
                           </p>
                         </td>
                         <td className="px-6 py-4">
@@ -1225,20 +1683,34 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="text-[10px] font-bold text-gray-400">{(backup.size / 1024).toFixed(1)} KB</p>
+                          <p className="text-[10px] font-bold text-gray-400">{((backup.size || 0) / 1024).toFixed(1)} KB</p>
                         </td>
                         <td className="px-6 py-4 text-right">
                           <button 
-                            onClick={() => {
-                              if (!backup.data) return;
-                              const blob = new Blob([backup.data], { type: 'application/json' });
-                              const url = URL.createObjectURL(blob);
-                              const a = document.createElement('a');
-                              a.href = url;
-                              a.download = backup.fileName;
-                              a.click();
+                            onClick={async () => {
+                              const toastId = toast.loading("Baixando backup...");
+                              try {
+                                const content = await getBackupContent(backup);
+                                if (!content) {
+                                  toast.error("Conteúdo do backup indisponível.", { id: toastId });
+                                  return;
+                                }
+                                const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+                                const url = URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = backup.fileName || 'OssManager_Backup.json';
+                                document.body.appendChild(a);
+                                a.click();
+                                document.body.removeChild(a);
+                                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                                toast.success("Backup baixado!", { id: toastId });
+                              } catch {
+                                toast.error("Erro ao baixar backup.", { id: toastId });
+                              }
                             }}
                             className="p-2 text-gray-400 hover:text-black dark:hover:text-white transition-colors"
+                            title="Baixar arquivo JSON deste backup"
                           >
                             <Download className="w-4 h-4" />
                           </button>
@@ -1248,7 +1720,7 @@ export const SettingsView = ({ allData }: SettingsViewProps) => {
                     {backups.length === 0 && (
                       <tr>
                         <td colSpan={4} className="px-6 py-12 text-center text-gray-400 text-xs italic">
-                          Nenhum backup em nuvem encontrado.
+                          {backupsLoading ? 'Carregando backups...' : 'Nenhum backup em nuvem encontrado.'}
                         </td>
                       </tr>
                     )}

@@ -16,7 +16,9 @@ import {
   initializeFirestore, 
   persistentLocalCache, 
   persistentMultipleTabManager, 
-  Firestore 
+  Firestore,
+  doc,
+  getDocFromServer
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
@@ -53,7 +55,8 @@ const initFirestoreWithPersistence = (app: FirebaseApp | null, databaseId?: stri
     const settings: any = {
       localCache: persistentLocalCache({
         tabManager: persistentMultipleTabManager()
-      })
+      }),
+      experimentalAutoDetectLongPolling: true
     };
     if (databaseId) {
       return initializeFirestore(app, settings, databaseId);
@@ -70,7 +73,20 @@ const initFirestoreWithPersistence = (app: FirebaseApp | null, databaseId?: stri
   }
 };
 
-export const db: Firestore = initFirestoreWithPersistence(masterApp, firebaseConfig?.firestoreDatabaseId);
+const configuredDatabaseId = (firebaseConfig as { firestoreDatabaseId?: string })?.firestoreDatabaseId;
+export const db: Firestore = initFirestoreWithPersistence(masterApp, configuredDatabaseId);
+
+async function testConnection() {
+  if (!masterApp) return;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error("Please check your Firebase configuration.");
+    }
+  }
+}
+testConnection();
 
 export const googleProvider = new GoogleAuthProvider();
 
@@ -98,7 +114,7 @@ export const createTenantInstance = (config: any) => {
 
     return {
       auth: getAuth(app),
-      db: initFirestoreWithPersistence(app)
+      db: initFirestoreWithPersistence(app, config.firestoreDatabaseId)
     };
   } catch (err) {
     console.error("Failed to initialize tenant app:", err);

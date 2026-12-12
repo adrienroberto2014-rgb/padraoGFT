@@ -29,7 +29,7 @@ export const useRoles = (subscribe: boolean = true) => {
     });
 
     return () => unsubscribe();
-  }, [repository, subscribe]);
+  }, [repository, subscribe, user?.uid]);
 
   const addRole = async (data: Omit<Role, 'id'>) => {
     if (!repository) throw new Error("Repository not initialized");

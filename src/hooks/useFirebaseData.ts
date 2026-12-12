@@ -175,7 +175,7 @@ export const useUsers = (enabled: boolean) => {
     if (!enabled || !tenantDb || !user) return;
     const q = query(collection(tenantDb, 'users'), orderBy('name'));
     const unsubscribe = onSnapshot(q, (snap) => {
-      setUsers(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setUsers(snap.docs.map(doc => ({ ...doc.data(), id: doc.id })));
     }, (error) => {
       console.error("Error fetching users collection:", error);
     });
@@ -304,7 +304,7 @@ export const useRoles = (enabled: boolean) => {
     if (!enabled || !tenantDb || !user) return;
     const q = query(collection(tenantDb, 'roles'), orderBy('name'));
     const unsubscribe = onSnapshot(q, (snap) => {
-      setRoles(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+      setRoles(snap.docs.map(doc => ({ ...doc.data(), id: doc.id })));
     }, (error) => {
       handleFirestoreError(error, OperationType.LIST, 'roles');
     });
