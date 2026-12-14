@@ -79,6 +79,9 @@ export interface AcademySiteConfig {
   templateId: SiteTemplateId;
   theme: {
     primaryColor: string;
+    secondaryColor?: string;
+    tertiaryColor?: string;
+    palettePreset?: 'gfteam' | 'custom';
     surfaceMode: 'auto' | 'light' | 'dark';
     fontPair: SiteFontPair;
   };
@@ -228,6 +231,16 @@ export const PLAN_RULES: Record<SitePlanTier, PlanRuleSpec> = {
   }
 };
 
+export const GFTEAM_COLOR_REFERENCES = {
+  black: '#09090B',
+  graphite: '#141418',
+  green: '#00843D',
+  greenVibrant: '#10B981',
+  yellow: '#F59E0B',
+  blue: '#1D4ED8',
+  white: '#FAFAFA'
+} as const;
+
 export interface TemplateCatalogItem {
   id: SiteTemplateId;
   name: string;
@@ -235,6 +248,8 @@ export interface TemplateCatalogItem {
   description: string;
   defaultSurface: 'light' | 'dark';
   defaultPrimary: string;
+  defaultSecondary: string;
+  defaultTertiary: string;
   defaultFontPair: SiteFontPair;
 }
 
@@ -243,36 +258,44 @@ export const TEMPLATE_CATALOG: TemplateCatalogItem[] = [
     id: 'classic',
     name: 'Dojo Clássico',
     minPlan: 'basic',
-    description: 'Fundo claro editorial com contraste limpo, foco em horários e confiança familiar.',
+    description: 'Fundo claro editorial com contraste limpo e referências verde e ouro.',
     defaultSurface: 'light',
-    defaultPrimary: '#18181b',
+    defaultPrimary: GFTEAM_COLOR_REFERENCES.green,
+    defaultSecondary: GFTEAM_COLOR_REFERENCES.yellow,
+    defaultTertiary: GFTEAM_COLOR_REFERENCES.blue,
     defaultFontPair: 'modern'
   },
   {
     id: 'urban_dark',
-    name: 'Tatame Urbano',
+    name: 'Tatame GFTeam',
     minPlan: 'pro',
-    description: 'Estética escura de alto contraste para academias competitivas e treino intenso.',
+    description: 'Estética preta de alto contraste com verde, amarelo ouro e azul GFTeam.',
     defaultSurface: 'dark',
-    defaultPrimary: '#10b981',
+    defaultPrimary: GFTEAM_COLOR_REFERENCES.green,
+    defaultSecondary: GFTEAM_COLOR_REFERENCES.yellow,
+    defaultTertiary: GFTEAM_COLOR_REFERENCES.blue,
     defaultFontPair: 'athletic'
   },
   {
     id: 'arena_pro',
     name: 'Arena Performance',
     minPlan: 'pro',
-    description: 'Tipografia atlética condensada e grade modular voltada para matrículas rápidas.',
+    description: 'Tipografia atlética condensada sobre branco puro com acentos azul e ouro.',
     defaultSurface: 'light',
-    defaultPrimary: '#1d4ed8',
+    defaultPrimary: GFTEAM_COLOR_REFERENCES.blue,
+    defaultSecondary: GFTEAM_COLOR_REFERENCES.yellow,
+    defaultTertiary: GFTEAM_COLOR_REFERENCES.green,
     defaultFontPair: 'athletic'
   },
   {
     id: 'editorial_elite',
     name: 'Black Belt Editorial',
     minPlan: 'enterprise',
-    description: 'Composição sofisticada com serifa editorial e ritmo de galeria para escolas referência.',
+    description: 'Composição sofisticada escura com serifa editorial, ouro e verde GFTeam.',
     defaultSurface: 'dark',
-    defaultPrimary: '#d97706',
+    defaultPrimary: GFTEAM_COLOR_REFERENCES.green,
+    defaultSecondary: GFTEAM_COLOR_REFERENCES.yellow,
+    defaultTertiary: GFTEAM_COLOR_REFERENCES.blue,
     defaultFontPair: 'editorial'
   }
 ];

@@ -1,7 +1,5 @@
-const CACHE_NAME = 'ossmanager-v3';
+const CACHE_NAME = 'ossmanager-v4';
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
@@ -16,7 +14,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.allSettled(
-        PRECACHE_ASSETS.map((asset) => 
+        PRECACHE_ASSETS.map((asset) =>
           cache.add(asset).catch((err) => console.warn('[PWA SW] Precache skipped for:', asset, err))
         )
       );
@@ -40,43 +38,72 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (!event.request.url.startsWith('http')) return;
 
-  // For HTML navigation requests, try network first then fallback to cached index.html
+  let reqUrl;
+  try {
+    reqUrl = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  // Never intercept cross-origin requests (Firestore, Firebase Auth, Google APIs, Fonts)
+  if (reqUrl.origin !== self.location.origin) return;
+
+  // Never intercept API routes or Vite dev server internals
+  if (
+    reqUrl.pathname.startsWith('/api/') ||
+    reqUrl.pathname.startsWith('/@') ||
+    reqUrl.pathname.startsWith('/src/') ||
+    reqUrl.pathname.startsWith('/node_modules/') ||
+    reqUrl.pathname.startsWith('/dev-dist/')
+  ) {
+    return;
+  }
+
+  // For HTML navigation requests, try network first then fallback to cached root
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/index.html'))
+      fetch(event.request).catch(async () => {
+        const cached = await caches.match('/index.html');
+        return cached || Response.error();
+      })
     );
     return;
   }
 
-  // Cache-first for images, fonts and static assets
+  // Cache-first only for static images and bundled assets
+  const isStaticAsset =
+    reqUrl.pathname.endsWith('.png') ||
+    reqUrl.pathname.endsWith('.svg') ||
+    reqUrl.pathname.endsWith('.jpg') ||
+    reqUrl.pathname.endsWith('.jpeg') ||
+    reqUrl.pathname.endsWith('.webp') ||
+    reqUrl.pathname.startsWith('/assets/');
+
+  if (!isStaticAsset) return;
+
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       if (cachedResponse) {
         return cachedResponse;
       }
-      return fetch(event.request).then((response) => {
-        if (response.status === 200 && (
-          event.request.url.endsWith('.png') ||
-          event.request.url.endsWith('.svg') ||
-          event.request.url.endsWith('.jpg') ||
-          event.request.url.endsWith('.jpeg') ||
-          event.request.url.endsWith('.webp') ||
-          event.request.url.includes('/assets/')
-        )) {
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
-        return response;
-      }).catch(() => {
-        if (event.request.destination === 'image') {
-          return caches.match('/pwa-192x192.png');
-        }
-        return null;
-      });
+      return fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const responseToCache = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+          return response;
+        })
+        .catch(async () => {
+          if (event.request.destination === 'image') {
+            const fallbackImg = await caches.match('/pwa-192x192.png');
+            if (fallbackImg) return fallbackImg;
+          }
+          return Response.error();
+        });
     })
   );
 });

@@ -48,7 +48,10 @@ export const useUsers = (subscribe: boolean = true, filters?: UserFilters) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify(data)
+        body: JSON.stringify({
+          ...data,
+          tenantId: data.tenantId || tenantId
+        })
       });
       
       if (!response.ok) {

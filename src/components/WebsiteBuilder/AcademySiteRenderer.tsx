@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   AcademySiteConfig,
+  GFTEAM_COLOR_REFERENCES,
   PLAN_RULES,
   SiteFontPair,
   SiteSectionKey,
@@ -21,6 +22,17 @@ import {
 } from '../../types/website';
 import { submitPublicWebsiteLead } from '../../application/hooks/useAcademySite';
 import toast from 'react-hot-toast';
+
+function getContrastForeground(hex?: string): string {
+  const clean = (hex || '#00843D').replace('#', '');
+  if (clean.length !== 6) return '#FFFFFF';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const toLinear = (c: number) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+  const luminance = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return luminance > 0.32 ? '#09090B' : '#FFFFFF';
+}
 
 interface AcademySiteRendererProps {
   site: AcademySiteConfig;
@@ -93,7 +105,16 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
       ? false
       : templateMeta.defaultSurface === 'dark';
 
-  const primaryColor = site.theme.primaryColor || templateMeta.defaultPrimary;
+  const primaryColor = site.theme.primaryColor || templateMeta.defaultPrimary || GFTEAM_COLOR_REFERENCES.green;
+  const secondaryColor = site.theme.secondaryColor || templateMeta.defaultSecondary || GFTEAM_COLOR_REFERENCES.yellow;
+  const tertiaryColor = site.theme.tertiaryColor || templateMeta.defaultTertiary || GFTEAM_COLOR_REFERENCES.blue;
+  const primaryBtnText = getContrastForeground(primaryColor);
+  const accentTextOnSurface = isDark && primaryColor.toLowerCase() === GFTEAM_COLOR_REFERENCES.green.toLowerCase()
+    ? GFTEAM_COLOR_REFERENCES.greenVibrant
+    : primaryColor;
+  const blueTextOnSurface = isDark && tertiaryColor.toLowerCase() === GFTEAM_COLOR_REFERENCES.blue.toLowerCase()
+    ? '#60A5FA'
+    : tertiaryColor;
   const fonts = FONT_STACKS[site.theme.fontPair || templateMeta.defaultFontPair];
 
   const activeSections: SiteSectionKey[] = useMemo(() => {
@@ -177,7 +198,7 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
   };
 
   // Surface tokens adhering strictly to 60-30-10 & WCAG AA contrast
-  const surfaceBg = isDark ? 'bg-[#0A0A0C] text-zinc-100' : 'bg-[#FAFAFA] text-zinc-900';
+  const surfaceBg = isDark ? 'bg-[#09090B] text-zinc-100' : 'bg-[#FAFAFA] text-zinc-900';
   const cardBg = isDark
     ? 'bg-[#121216] border-zinc-800/90'
     : 'bg-white border-zinc-200/90';
@@ -219,7 +240,7 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
           <section
             key="hero"
             id="hero"
-            className={`border-b ${subtleBorder} ${isDark ? 'bg-[#0A0A0C]' : 'bg-white'}`}
+            className={`border-b ${subtleBorder} ${isDark ? 'bg-[#09090B]' : 'bg-white'}`}
           >
             <div
               className={`max-w-[1200px] mx-auto px-5 sm:px-8 py-12 ${
@@ -227,10 +248,22 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
               }`}
             >
               <div className={isCompactMobile ? 'space-y-6' : 'lg:col-span-6 flex flex-col justify-center space-y-6'}>
-                <p className={`text-xs font-medium tracking-wide ${mutedText}`}>
-                  {site.hero.eyebrow}
-                  {site.identity.cityState ? ` · ${site.identity.cityState}` : ''}
-                </p>
+                <div className="space-y-2.5">
+                  <div
+                    className="h-0.5 w-16 rounded-full"
+                    style={{
+                      background: `linear-gradient(90deg, ${primaryColor} 0%, ${secondaryColor} 55%, ${tertiaryColor} 100%)`
+                    }}
+                  />
+                  <p
+                    className={`text-xs font-semibold tracking-wide ${
+                      isDark ? 'text-amber-400' : mutedText
+                    }`}
+                  >
+                    {site.hero.eyebrow}
+                    {site.identity.cityState ? ` · ${site.identity.cityState}` : ''}
+                  </p>
+                </div>
 
                 <h1
                   style={{
@@ -252,16 +285,17 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                 <div className="flex flex-wrap items-center gap-4 pt-2">
                   <a
                     href="#contact"
-                    style={{ backgroundColor: primaryColor }}
-                    className="px-6 py-3.5 rounded-lg text-sm font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                    style={{ backgroundColor: primaryColor, color: primaryBtnText }}
+                    className="px-6 py-3.5 rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
                   >
                     {site.hero.ctaLabel || 'Agendar Aula Experimental'}
                   </a>
                   {activeSections.includes('schedule') && (
                     <a
                       href="#schedule"
+                      style={{ borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : undefined }}
                       className={`px-5 py-3.5 rounded-lg text-sm font-medium border ${subtleBorder} ${
-                        isDark ? 'hover:bg-zinc-900 text-zinc-200' : 'hover:bg-zinc-50 text-zinc-800'
+                        isDark ? 'hover:bg-zinc-900 text-zinc-100' : 'hover:bg-zinc-50 text-zinc-800'
                       } transition-colors whitespace-nowrap shrink-0`}
                     >
                       {site.hero.secondaryCtaLabel || 'Ver Horários'}
@@ -282,12 +316,18 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                     isDark={isDark}
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
-                  <div className="absolute bottom-4 left-5 right-5 flex items-end justify-between text-white">
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent pointer-events-none" />
+                  <div className="absolute bottom-4 left-5 right-5 space-y-2 text-white">
                     <div>
                       <p className="text-xs text-zinc-300">{site.identity.tagline}</p>
                       <p className="text-sm font-semibold">{site.identity.academyName}</p>
                     </div>
+                    <div
+                      className="h-0.5 w-full rounded-full opacity-90"
+                      style={{
+                        background: `linear-gradient(90deg, ${primaryColor} 0%, ${secondaryColor} 50%, ${tertiaryColor} 100%)`
+                      }}
+                    />
                   </div>
                 </div>
               </div>
@@ -323,7 +363,7 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                     >
                       <Check
                         className="w-4 h-4 mt-0.5 shrink-0"
-                        style={{ color: primaryColor }}
+                        style={{ color: accentTextOnSurface }}
                       />
                       <span className="text-sm leading-snug">{item}</span>
                     </div>
@@ -337,17 +377,25 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                     isCompactMobile ? 'grid-cols-1 gap-4' : 'grid-cols-1 sm:grid-cols-3 gap-6'
                   } pt-6 border-t ${subtleBorder}`}
                 >
-                  {site.about.stats.map((st, idx) => (
-                    <div key={idx} className="space-y-1">
-                      <p
-                        style={{ fontFamily: fonts.display, color: primaryColor }}
-                        className="text-3xl font-bold tabular-nums tracking-tight"
-                      >
-                        {st.value}
-                      </p>
-                      <p className={`text-xs font-medium ${mutedText}`}>{st.label}</p>
-                    </div>
-                  ))}
+                  {site.about.stats.map((st, idx) => {
+                    const statColor =
+                      idx % 3 === 0
+                        ? accentTextOnSurface
+                        : idx % 3 === 1
+                        ? secondaryColor
+                        : blueTextOnSurface;
+                    return (
+                      <div key={idx} className="space-y-1">
+                        <p
+                          style={{ fontFamily: fonts.display, color: statColor }}
+                          className="text-3xl font-bold tabular-nums tracking-tight"
+                        >
+                          {st.value}
+                        </p>
+                        <p className={`text-xs font-medium ${mutedText}`}>{st.label}</p>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -560,14 +608,18 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                 {(site.plans || []).map((pl) => (
                   <div
                     key={pl.id}
-                    style={pl.highlighted ? { borderColor: primaryColor } : undefined}
+                    style={
+                      pl.highlighted
+                        ? { borderColor: secondaryColor, borderTopWidth: '3px' }
+                        : undefined
+                    }
                     className={`p-6 rounded-xl border ${cardBg} flex flex-col justify-between space-y-6`}
                   >
                     <div className="space-y-4">
                       <div className="space-y-1">
                         {pl.highlighted && (
                           <p
-                            style={{ color: primaryColor }}
+                            style={{ color: secondaryColor }}
                             className="text-xs font-semibold"
                           >
                             Mais escolhido
@@ -592,7 +644,7 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                           <li key={idx} className="flex items-start gap-2.5 text-sm">
                             <Check
                               className="w-4 h-4 mt-0.5 shrink-0"
-                              style={{ color: primaryColor }}
+                              style={{ color: accentTextOnSurface }}
                             />
                             <span>{ft}</span>
                           </li>
@@ -604,7 +656,9 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                       href="#contact"
                       onClick={() => setLeadInterest(`Plano: ${pl.name}`)}
                       style={
-                        pl.highlighted ? { backgroundColor: primaryColor, color: '#ffffff' } : undefined
+                        pl.highlighted
+                          ? { backgroundColor: primaryColor, color: primaryBtnText }
+                          : undefined
                       }
                       className={`w-full py-3 px-4 rounded-lg text-center text-sm font-semibold transition-opacity ${
                         pl.highlighted
@@ -932,8 +986,8 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                         <button
                           type="submit"
                           disabled={submittingLead}
-                          style={{ backgroundColor: primaryColor }}
-                          className="w-full py-3.5 px-6 rounded-lg text-sm font-semibold text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                          style={{ backgroundColor: primaryColor, color: primaryBtnText }}
+                          className="w-full py-3.5 px-6 rounded-lg text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
                         >
                           {submittingLead ? 'Enviando...' : 'Agendar Aula Experimental'}
                         </button>
@@ -950,24 +1004,55 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
 
   return (
     <div style={{ fontFamily: fonts.body }} className={`min-h-full ${surfaceBg}`}>
+      {/* GFTeam Tricolor Athletic Top Accent */}
+      <div
+        className="h-[3px] w-full"
+        style={{
+          background: `linear-gradient(90deg, ${primaryColor} 0%, ${primaryColor} 40%, ${secondaryColor} 40%, ${secondaryColor} 72%, ${tertiaryColor} 72%, ${tertiaryColor} 100%)`
+        }}
+      />
       {/* Strictly adheres to Top Bar Contract: [Brand] — [Nav links] — [1 Primary CTA] */}
       <header
         className={`sticky top-0 z-20 border-b ${subtleBorder} backdrop-blur-md ${
-          isDark ? 'bg-[#0A0A0C]/90' : 'bg-white/90'
+          isDark ? 'bg-[#09090B]/92' : 'bg-white/92'
         }`}
       >
         <div className="max-w-[1200px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
           <a
             href="#hero"
             style={{ fontFamily: fonts.display }}
-            className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0 truncate max-w-[200px]"
+            className="inline-flex items-center gap-2.5 text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
           >
-            {site.identity.academyName}
+            {site.identity.logoUrl ? (
+              <img
+                src={site.identity.logoUrl}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-md object-cover shrink-0"
+              />
+            ) : (
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="shrink-0"
+              >
+                <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#09090B" stroke={isDark ? '#27272A' : '#18181B'} strokeWidth="1.5" />
+                <path d="M5 17L11.5 6H14.5L8 17H5Z" fill={primaryColor} />
+                <path d="M10.5 17L15 9.2L17.5 13.5L15.4 17H10.5Z" fill={secondaryColor} />
+                <path d="M15.8 7.5L19 13V17H16.8L14.3 10L15.8 7.5Z" fill={tertiaryColor} />
+              </svg>
+            )}
+            <span className="truncate max-w-[180px] sm:max-w-[220px]">
+              {site.identity.academyName}
+            </span>
           </a>
 
           {!isCompactMobile && (
             <nav className={`hidden md:flex items-center gap-6 text-sm font-medium ${mutedText}`}>
-              {navLinks.map((lnk) => (
+              {navLinks.slice(0, 4).map((lnk) => (
                 <a
                   key={lnk.id}
                   href={`#${lnk.id}`}
@@ -976,6 +1061,20 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                   {lnk.label}
                 </a>
               ))}
+              <button
+                type="button"
+                onClick={() => {
+                  if (onOpenPortal) {
+                    onOpenPortal();
+                  } else {
+                    toast('No site publicado, este link abre o portal de alunos e professores.');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 hover:text-current hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Portal
+              </button>
             </nav>
           )}
 
@@ -989,18 +1088,19 @@ export const AcademySiteRenderer: React.FC<AcademySiteRendererProps> = ({
                   toast('No site publicado, este botão abre o login de alunos e professores.');
                 }
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border ${subtleBorder} ${
+              className={`${
+                isCompactMobile ? 'inline-flex' : 'inline-flex md:hidden'
+              } items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border ${subtleBorder} ${
                 isDark ? 'hover:bg-zinc-900 text-zinc-200' : 'hover:bg-zinc-50 text-zinc-800'
               } transition-colors whitespace-nowrap shrink-0`}
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Portal</span>
-              <span className="sm:hidden">Entrar</span>
+              Portal
             </button>
             <a
               href="#contact"
-              style={{ backgroundColor: primaryColor }}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-white hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+              style={{ backgroundColor: primaryColor, color: primaryBtnText }}
+              className="px-4 py-2 rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
             >
               Agendar Aula
             </a>

@@ -141,20 +141,27 @@ async function startServer() {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
+      const normalizedEmail = String(email).toLowerCase().trim();
+      const resolvedTenantId =
+        req.adminData.role === 'superadmin' && tenantId
+          ? String(tenantId).trim()
+          : req.adminData.tenantId || 'default_gym';
+
       // 1. Create in Firebase Auth
       const userRecord = await auth.createUser({
-        email,
+        email: normalizedEmail,
         password,
         displayName: name,
       });
 
       // 2. Create in Firestore
       const userDocData = {
+        id: userRecord.uid,
         uid: userRecord.uid,
-        email,
+        email: normalizedEmail,
         name,
         role: role || 'user',
-        tenantId: tenantId || req.adminData.tenantId,
+        tenantId: resolvedTenantId,
         studentId: studentId || null,
         approved: approved !== undefined ? approved : true,
         createdAt: FieldValue.serverTimestamp(),

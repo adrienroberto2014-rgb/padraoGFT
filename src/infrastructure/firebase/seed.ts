@@ -16,12 +16,18 @@ export async function ensureDefaultAcademyLicense(db: Firestore, superAdminEmail
   const tenantId = 'default_gym';
 
   try {
-    // Check if any license already maps to the main academy (default_gym)
-    const existingByTenant = await getDocs(
-      query(collection(db, 'licenses'), where('tenantId', '==', tenantId), limit(1))
-    );
-    if (!existingByTenant.empty) {
-      const existingLicense = existingByTenant.docs[0].data();
+    // Check default_gym license directly first, then fallback to any license mapped to default_gym
+    const directDefaultSnap = await getDoc(doc(db, 'licenses', tenantId));
+    const existingLicenseDoc = directDefaultSnap.exists()
+      ? directDefaultSnap
+      : (
+          await getDocs(
+            query(collection(db, 'licenses'), where('tenantId', '==', tenantId), limit(1))
+          )
+        ).docs[0];
+
+    if (existingLicenseDoc && existingLicenseDoc.exists()) {
+      const existingLicense = existingLicenseDoc.data();
       const expectedBuilderEnabled = existingLicense.websiteBuilderEnabled !== false;
       const expectedSlug = existingLicense.slug || 'gfteam-limeira';
       const expectedPlan = existingLicense.plan || 'enterprise';

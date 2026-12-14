@@ -47,28 +47,37 @@ export const auth = masterApp ? getAuth(masterApp) : {
   signOut: async () => {} 
 } as unknown as Auth;
 
-// Robust Firestore Initialization with Persistent Multi-tab Offline Cache
+// Robust Firestore Initialization with Persistent Multi-tab Offline Cache & Force Long Polling
 const initFirestoreWithPersistence = (app: FirebaseApp | null, databaseId?: string): Firestore => {
   if (!app) return {} as unknown as Firestore;
 
+  const persistSettings: any = {
+    localCache: persistentLocalCache({
+      tabManager: persistentMultipleTabManager()
+    }),
+    experimentalForceLongPolling: true
+  };
+
   try {
-    const settings: any = {
-      localCache: persistentLocalCache({
-        tabManager: persistentMultipleTabManager()
-      }),
-      experimentalAutoDetectLongPolling: true
-    };
-    if (databaseId) {
-      return initializeFirestore(app, settings, databaseId);
-    }
-    return initializeFirestore(app, settings);
+    return databaseId
+      ? initializeFirestore(app, persistSettings, databaseId)
+      : initializeFirestore(app, persistSettings);
   } catch (err) {
-    // If initializeFirestore fails (e.g. already initialized), fallback to standard getFirestore
+    // Fallback without persistentLocalCache (e.g. restricted IndexedDB in iframe or already initialized)
     try {
-      return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+      const memorySettings: any = {
+        experimentalForceLongPolling: true
+      };
+      return databaseId
+        ? initializeFirestore(app, memorySettings, databaseId)
+        : initializeFirestore(app, memorySettings);
     } catch (fallbackErr) {
-      console.warn("Firestore initialization fallback warning:", fallbackErr);
-      return getFirestore(app);
+      try {
+        return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
+      } catch (finalErr) {
+        console.warn("Firestore initialization fallback warning:", finalErr);
+        return getFirestore(app);
+      }
     }
   }
 };

@@ -27,6 +27,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { TargetAcademySiteContext, useAcademySite } from '../../application/hooks/useAcademySite';
 import {
   AcademySiteConfig,
+  GFTEAM_COLOR_REFERENCES,
   isPlanAtLeast,
   PLAN_RULES,
   SECTION_LABELS,
@@ -37,6 +38,7 @@ import {
   WebsiteLead
 } from '../../types/website';
 import {
+  buildGFTeamSitePreset,
   DEFAULT_SITE_IMAGES,
   sanitizeSiteForPlan,
   sanitizeSlug
@@ -152,6 +154,28 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
     } catch (err) {
       console.error('Erro ao salvar site:', err);
       toast.error('Erro ao salvar alterações do site.');
+    }
+  };
+
+  const handleGenerateGFTeamSite = async (
+    mode: 'full' | 'colors_only' = 'full',
+    surfacePreference: 'auto' | 'light' | 'dark' = 'dark'
+  ) => {
+    if (!draft) return;
+    const generated = buildGFTeamSitePreset(draft, activePlan, mode, surfacePreference);
+    setDraft(generated);
+    try {
+      const saved = await saveSite(generated, savedSlug);
+      setDraft(saved);
+      setSavedSlug(saved.slug);
+      toast.success(
+        mode === 'colors_only'
+          ? 'Referências de cor da GFTeam aplicadas e salvas!'
+          : 'Site gerado com as referências da GFTeam! Você já pode publicar ou ajustar os textos depois.'
+      );
+    } catch (err) {
+      console.error('Erro ao gerar site GFTeam:', err);
+      toast.success('Pré-visualização atualizada com as cores da GFTeam! Clique em Salvar para gravar.');
     }
   };
 
@@ -394,6 +418,17 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
             <button
               type="button"
               disabled={saving}
+              onClick={() => handleGenerateGFTeamSite('full', 'dark')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-zinc-900 dark:text-white text-xs font-semibold hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+              title="Gerar layout completo com Preto, Verde, Amarelo Ouro e Azul GFTeam"
+            >
+              <Palette className="w-3.5 h-3.5 text-emerald-600" />
+              Gerar Site GFTeam
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
               onClick={() => handleSave(!draft.published)}
               className={cn(
                 'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0',
@@ -454,6 +489,44 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
           <div className="p-5 sm:p-6 space-y-6 max-h-[760px] overflow-y-auto">
             {activeTab === 'visual' && (
               <div className="space-y-6">
+                {/* GFTeam Official Color System Quick Generator */}
+                <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950/60 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                        Referências de Cor GFTeam
+                      </h3>
+                      <p className="text-xs text-zinc-500">
+                        Preto, Verde, Amarelo Ouro, Azul Royal e Branco
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0" aria-label="Paleta GFTeam">
+                      <span className="w-4 h-4 rounded border border-zinc-300 dark:border-zinc-700 bg-[#09090B]" title="Preto" />
+                      <span className="w-4 h-4 rounded bg-[#00843D]" title="Verde GFTeam" />
+                      <span className="w-4 h-4 rounded bg-[#F59E0B]" title="Ouro GFTeam" />
+                      <span className="w-4 h-4 rounded bg-[#1D4ED8]" title="Azul GFTeam" />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleGenerateGFTeamSite('full', 'dark')}
+                      className="flex-1 min-w-[160px] px-3 py-2 rounded-lg bg-[#00843D] text-white text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+                    >
+                      Gerar Site GFTeam (Escuro)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleGenerateGFTeamSite('colors_only', 'dark')}
+                      className="px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50"
+                    >
+                      Aplicar Só Cores
+                    </button>
+                  </div>
+                </div>
+
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-zinc-900 dark:text-white">
@@ -485,6 +558,8 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
                               theme: {
                                 ...draft.theme,
                                 primaryColor: tpl.defaultPrimary,
+                                secondaryColor: tpl.defaultSecondary,
+                                tertiaryColor: tpl.defaultTertiary,
                                 fontPair: rules.allowCustomTypography
                                   ? draft.theme.fontPair
                                   : tpl.defaultFontPair
@@ -525,14 +600,21 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
                   </div>
                 </div>
 
-                {/* Primary Accent Color */}
-                <div className="space-y-2.5 pt-4 border-t border-zinc-200 dark:border-zinc-800">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Cor de Destaque da Marca
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    {['#18181b', '#10b981', '#1d4ed8', '#b91c1c', '#d97706', '#0f766e'].map(
-                      (hex) => (
+                {/* Primary & GFTeam Accent Colors */}
+                <div className="space-y-4 pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                  <div className="space-y-2">
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                      Cor Principal (Botões & CTAs)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {[
+                        GFTEAM_COLOR_REFERENCES.green,
+                        GFTEAM_COLOR_REFERENCES.greenVibrant,
+                        GFTEAM_COLOR_REFERENCES.yellow,
+                        GFTEAM_COLOR_REFERENCES.blue,
+                        GFTEAM_COLOR_REFERENCES.black,
+                        '#b91c1c'
+                      ].map((hex) => (
                         <button
                           key={hex}
                           type="button"
@@ -544,23 +626,69 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
                             'w-8 h-8 rounded-lg border-2 transition-transform',
                             draft.theme.primaryColor === hex
                               ? 'border-zinc-900 dark:border-white scale-110'
-                              : 'border-transparent'
+                              : 'border-zinc-300/40'
                           )}
                           title={hex}
                         />
-                      )
-                    )}
-                    <input
-                      type="color"
-                      value={draft.theme.primaryColor}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          theme: { ...draft.theme, primaryColor: e.target.value }
-                        })
-                      }
-                      className="w-9 h-8 rounded border border-zinc-200 cursor-pointer"
-                    />
+                      ))}
+                      <input
+                        type="color"
+                        value={draft.theme.primaryColor}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            theme: { ...draft.theme, primaryColor: e.target.value }
+                          })
+                        }
+                        className="w-9 h-8 rounded border border-zinc-200 cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                        Cor Secundária (Ouro / Destaque)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={draft.theme.secondaryColor || GFTEAM_COLOR_REFERENCES.yellow}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              theme: { ...draft.theme, secondaryColor: e.target.value }
+                            })
+                          }
+                          className="w-9 h-8 rounded border border-zinc-200 cursor-pointer"
+                        />
+                        <span className="text-xs font-mono text-zinc-500">
+                          {draft.theme.secondaryColor || GFTEAM_COLOR_REFERENCES.yellow}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                        Cor Terciária (Azul / Apoio)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={draft.theme.tertiaryColor || GFTEAM_COLOR_REFERENCES.blue}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              theme: { ...draft.theme, tertiaryColor: e.target.value }
+                            })
+                          }
+                          className="w-9 h-8 rounded border border-zinc-200 cursor-pointer"
+                        />
+                        <span className="text-xs font-mono text-zinc-500">
+                          {draft.theme.tertiaryColor || GFTEAM_COLOR_REFERENCES.blue}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -863,6 +991,18 @@ export const WebsiteBuilderView: React.FC<WebsiteBuilderViewProps> = ({
                         className="hidden"
                       />
                     </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          hero: { ...draft.hero, imageUrl: DEFAULT_SITE_IMAGES.gfteamHero }
+                        })
+                      }
+                      className="px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-medium"
+                    >
+                      Foto GFTeam
+                    </button>
                     <button
                       type="button"
                       onClick={() =>

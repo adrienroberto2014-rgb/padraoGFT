@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ShieldCheck,
   Plus,
@@ -33,6 +33,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc
@@ -115,6 +116,63 @@ export const SuperAdminView: React.FC<SuperAdminViewProps> = ({
       }
     }
   }, [loading, licenses, masterDb, user?.email]);
+
+  // Keep every academy's tenants/{tid} doc synchronized with its CMS license
+  const syncedTenantKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (loading || licenses.length === 0) return;
+    let cancelled = false;
+
+    const syncTenants = async () => {
+      for (const lic of licenses) {
+        if (cancelled) break;
+        const tid = lic.tenantId || lic.slug || lic.id;
+        if (!tid) continue;
+        const expectedBuilder = lic.websiteBuilderEnabled !== false;
+        const expectedSlug = lic.slug || tid;
+        const expectedPlan = lic.plan || 'basic';
+        const expectedStatus = lic.status || 'active';
+        const cacheKey = `${tid}:${expectedBuilder}:${expectedSlug}:${expectedPlan}:${expectedStatus}`;
+        if (syncedTenantKeysRef.current.has(cacheKey)) continue;
+        syncedTenantKeysRef.current.add(cacheKey);
+
+        try {
+          const tenantRef = doc(masterDb, 'tenants', tid);
+          const tenantSnap = await getDoc(tenantRef);
+          if (cancelled) break;
+          const tData = tenantSnap.exists() ? tenantSnap.data() : null;
+          if (
+            !tData ||
+            tData.websiteBuilderEnabled !== expectedBuilder ||
+            tData.slug !== expectedSlug ||
+            tData.plan !== expectedPlan ||
+            tData.status !== expectedStatus
+          ) {
+            await setDoc(
+              tenantRef,
+              {
+                id: tid,
+                ...(lic.academyName ? { name: lic.academyName } : {}),
+                slug: expectedSlug,
+                plan: expectedPlan,
+                status: expectedStatus,
+                websiteBuilderEnabled: expectedBuilder,
+                updatedAt: serverTimestamp()
+              },
+              { merge: true }
+            );
+          }
+        } catch {
+          // ignore transient sync failure
+        }
+      }
+    };
+
+    syncTenants();
+    return () => {
+      cancelled = true;
+    };
+  }, [loading, licenses, masterDb]);
 
   // Subscribe to CMS-configured Super Admins
   useEffect(() => {

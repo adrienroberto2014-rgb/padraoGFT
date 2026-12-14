@@ -1,9 +1,11 @@
+import gfteamHeroImg from '../../assets/images/gfteam_hero_tatame_1797261324230.jpg';
 import heroDojoImg from '../../assets/images/site_hero_dojo_1797034240016.jpg';
 import trainingBjjImg from '../../assets/images/site_training_bjj_1797034240256.jpg';
 import kidsMartialImg from '../../assets/images/site_kids_martial_1797034241152.jpg';
 import instructorPortraitImg from '../../assets/images/site_instructor_portrait_1797034239690.jpg';
 import {
   AcademySiteConfig,
+  GFTEAM_COLOR_REFERENCES,
   PLAN_RULES,
   SitePlanTier,
   SiteSectionKey,
@@ -12,6 +14,7 @@ import {
 } from '../../types/website';
 
 export const DEFAULT_SITE_IMAGES = {
+  gfteamHero: gfteamHeroImg,
   heroDojo: heroDojoImg,
   trainingBjj: trainingBjjImg,
   kidsMartial: kidsMartialImg,
@@ -49,11 +52,7 @@ export function createDefaultSiteConfig(params: {
       : ['hero', 'about', 'modalities', 'schedule', 'instructors', 'plans', 'gallery', 'testimonials', 'faq', 'contact'];
 
   const templateId: SiteTemplateId =
-    params.plan === 'enterprise'
-      ? 'editorial_elite'
-      : params.plan === 'pro'
-      ? 'urban_dark'
-      : 'classic';
+    params.plan === 'basic' ? 'classic' : 'urban_dark';
 
   const templateMeta = TEMPLATE_CATALOG.find(t => t.id === templateId) || TEMPLATE_CATALOG[0];
 
@@ -64,13 +63,16 @@ export function createDefaultSiteConfig(params: {
     published: false,
     templateId,
     theme: {
-      primaryColor: templateMeta.defaultPrimary,
-      surfaceMode: 'auto',
-      fontPair: templateMeta.defaultFontPair
+      primaryColor: GFTEAM_COLOR_REFERENCES.green,
+      secondaryColor: GFTEAM_COLOR_REFERENCES.yellow,
+      tertiaryColor: GFTEAM_COLOR_REFERENCES.blue,
+      palettePreset: 'gfteam',
+      surfaceMode: rules.allowSurfaceOverride ? 'dark' : 'auto',
+      fontPair: rules.allowCustomTypography ? 'athletic' : templateMeta.defaultFontPair
     },
     identity: {
       academyName,
-      tagline: 'Escola de Jiu-Jitsu, Disciplina e Performance',
+      tagline: 'Grappling Fight Team · Jiu-Jitsu, Disciplina e Performance',
       logoUrl: params.logoUrl || '',
       cityState: 'Limeira, SP',
       address: 'Rua Exemplo, 420 - Centro, Limeira - SP',
@@ -83,22 +85,22 @@ export function createDefaultSiteConfig(params: {
       hidePlatformBadge: rules.allowRemoveBranding
     },
     hero: {
-      eyebrow: 'Aulas para iniciantes, adultos e infantil',
-      headline: `Disciplina no tatame, resultados reais na ${academyName}`,
+      eyebrow: 'Família GFTeam · Iniciantes, Adultos e Infantil',
+      headline: `Não para, não para, não para na ${academyName}`,
       subheadline:
-        'Treinos estruturados de Jiu-Jitsu Brasileiro com metodologia progressiva, professores graduados e turmas divididas por nível e faixa etária.',
+        'Treinos estruturados de Jiu-Jitsu Brasileiro com metodologia progressiva GFTeam, professores graduados e turmas para todas as idades.',
       ctaLabel: 'Agendar Aula Experimental',
       secondaryCtaLabel: 'Ver Horários',
-      imageUrl: heroDojoImg
+      imageUrl: gfteamHeroImg
     },
     about: {
       title: 'Metodologia estruturada do primeiro dia à faixa preta',
       story:
-        'Nossa escola combina fundamentos técnicos sólidos, preparação física consciente e acompanhamento próximo da evolução de cada aluno. Do iniciante que nunca subiu no tatame ao atleta de competição, cada aula tem objetivo claro.',
+        'Nossa escola combina a tradição competitiva e pedagógica da GFTeam com acompanhamento próximo da evolução de cada aluno. Do iniciante que nunca subiu no tatame ao atleta de alto rendimento, cada treino tem propósito claro.',
       highlights: [
-        'Turmas específicas para iniciantes com ensino gradual',
+        'Turmas específicas para iniciantes com ensino gradual e seguro',
         'Programa Kids focado em coordenação, respeito e confiança',
-        'Tatame higienizado diariamente e vestiários completos'
+        'Metodologia alinhada à tradição mundial da Grappling Fight Team'
       ],
       stats: [
         { label: 'Anos de ensino no tatame', value: '12+' },
@@ -174,9 +176,10 @@ export function createDefaultSiteConfig(params: {
       }
     ],
     gallery: [
-      { id: 'gal-1', url: heroDojoImg, caption: 'Tatame principal iluminado com luz natural' },
-      { id: 'gal-2', url: trainingBjjImg, caption: 'Treino técnico supervisionado para adultos' },
-      { id: 'gal-3', url: kidsMartialImg, caption: 'Turma infantil com acompanhamento pedagógico' }
+      { id: 'gal-1', url: gfteamHeroImg, caption: 'Tatame principal com identidade visual GFTeam' },
+      { id: 'gal-2', url: heroDojoImg, caption: 'Área ampla de treino com iluminação natural' },
+      { id: 'gal-3', url: trainingBjjImg, caption: 'Treino técnico supervisionado para adultos' },
+      { id: 'gal-4', url: kidsMartialImg, caption: 'Turma infantil com acompanhamento pedagógico' }
     ].slice(0, rules.maxGalleryPhotos),
     testimonials: [
       {
@@ -215,6 +218,78 @@ export function createDefaultSiteConfig(params: {
 }
 
 /**
+ * Generates or applies the GFTeam color system (Black, Green, Gold/Yellow, Blue, White)
+ * while preserving the academy's slug, identity info, custom domain, and existing content.
+ */
+export function buildGFTeamSitePreset(
+  existing: AcademySiteConfig,
+  plan: SitePlanTier,
+  mode: 'colors_only' | 'full' = 'full',
+  surfacePreference: 'auto' | 'light' | 'dark' = 'dark'
+): AcademySiteConfig {
+  const rules = PLAN_RULES[plan];
+  const preferredTemplate: SiteTemplateId = rules.allowedTemplates.includes('urban_dark')
+    ? 'urban_dark'
+    : rules.allowedTemplates[0];
+
+  const baseTheme = {
+    primaryColor: GFTEAM_COLOR_REFERENCES.green,
+    secondaryColor: GFTEAM_COLOR_REFERENCES.yellow,
+    tertiaryColor: GFTEAM_COLOR_REFERENCES.blue,
+    palettePreset: 'gfteam' as const,
+    surfaceMode: rules.allowSurfaceOverride ? surfacePreference : ('auto' as const),
+    fontPair: rules.allowCustomTypography ? ('athletic' as const) : ('modern' as const)
+  };
+
+  if (mode === 'colors_only') {
+    return sanitizeSiteForPlan(
+      {
+        ...existing,
+        templateId: preferredTemplate,
+        theme: baseTheme,
+        hero: {
+          ...existing.hero,
+          imageUrl: existing.hero?.imageUrl || gfteamHeroImg
+        }
+      },
+      plan
+    );
+  }
+
+  const fresh = createDefaultSiteConfig({
+    slug: existing.slug,
+    tenantId: existing.tenantId,
+    plan,
+    academyName: existing.identity?.academyName,
+    logoUrl: existing.identity?.logoUrl
+  });
+
+  return sanitizeSiteForPlan(
+    {
+      ...fresh,
+      published: existing.published,
+      templateId: preferredTemplate,
+      theme: baseTheme,
+      identity: {
+        ...fresh.identity,
+        ...existing.identity,
+        tagline:
+          existing.identity?.tagline ||
+          'Grappling Fight Team · Jiu-Jitsu, Disciplina e Performance'
+      },
+      hero: {
+        ...fresh.hero,
+        headline:
+          existing.hero?.headline ||
+          `Não para, não para, não para na ${existing.identity?.academyName || 'GFTeam'}`,
+        imageUrl: gfteamHeroImg
+      }
+    },
+    plan
+  );
+}
+
+/**
  * Ensures the payload saved to Firestore strictly adheres to the active plan rules
  * AND Firestore Security Rules (`isValidAcademySite`).
  */
@@ -247,6 +322,9 @@ export function sanitizeSiteForPlan(site: AcademySiteConfig, plan: SitePlanTier)
     gallery: clampedGallery,
     theme: {
       primaryColor: site.theme?.primaryColor || templateMeta.defaultPrimary,
+      secondaryColor: site.theme?.secondaryColor || templateMeta.defaultSecondary,
+      tertiaryColor: site.theme?.tertiaryColor || templateMeta.defaultTertiary,
+      palettePreset: site.theme?.palettePreset || 'gfteam',
       surfaceMode: rules.allowSurfaceOverride ? (site.theme?.surfaceMode || 'auto') : 'auto',
       fontPair: rules.allowCustomTypography ? (site.theme?.fontPair || templateMeta.defaultFontPair) : templateMeta.defaultFontPair
     },

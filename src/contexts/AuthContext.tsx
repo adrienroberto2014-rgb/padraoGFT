@@ -467,16 +467,24 @@ export function AuthProvider({
       cleanupRef.current = null;
     }
 
+    const normalizedKey = String(roleName || '').toLowerCase().trim();
+    const fallbackDefaults = DEFAULT_PERMISSIONS[normalizedKey] || DEFAULT_PERMISSIONS.user;
+
     cleanupRef.current = onSnapshot(doc(tenantDb, 'roles', roleName), (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
-        setPermissions((data.permissions as UserPermissions) || DEFAULT_PERMISSIONS[roleName] || DEFAULT_PERMISSIONS.user);
+        const rolePerms = (data.permissions || {}) as Partial<UserPermissions>;
+        const merged: UserPermissions = { ...fallbackDefaults, ...rolePerms };
+        if (typeof rolePerms.website !== 'boolean' && merged.settings === true) {
+          merged.website = true;
+        }
+        setPermissions(merged);
       } else {
-        setPermissions(DEFAULT_PERMISSIONS[roleName] || DEFAULT_PERMISSIONS.user);
+        setPermissions(fallbackDefaults);
       }
     }, (error) => {
       console.warn(`Error or permission denied listening to roles/${roleName}, using defaults:`, error);
-      setPermissions(DEFAULT_PERMISSIONS[roleName] || DEFAULT_PERMISSIONS.user);
+      setPermissions(fallbackDefaults);
     });
   };
 
@@ -650,7 +658,7 @@ export function AuthProvider({
         setIsApproved(profileData.approved);
 
         // Load & Subscribe to Tenant Metadata in real time
-        const tid = profileData.tenantId || 'default_gym';
+        const tid = (isLicenseOwner && gymInfo?.tenantId) ? gymInfo.tenantId : (profileData.tenantId || 'default_gym');
         const tenantDocRef = doc(masterDb, 'tenants', tid);
         const applyTenantData = (tId: string, tData: any) => {
           setCurrentTenant({ id: tId, ...tData } as Tenant);
@@ -726,8 +734,9 @@ export function AuthProvider({
     };
   }, [user, gymInfo?.config?.apiKey, tenantDb, licenseLoading, gymSlug, licenseStatus]); // Use more specific dependencies
 
-  const isCheckInTablet = role === 'checkin_tablet' || (!!user?.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase()));
-  const isAdmin = (role === 'admin' || role === 'tenant_admin' || isSuperAdmin || isLicenseOwner) && !isCheckInTablet;
+  const normalizedRole = String(role || '').toLowerCase().trim();
+  const isCheckInTablet = normalizedRole === 'checkin_tablet' || (!!user?.email && CHECKIN_TABLET_EMAILS.includes(user.email.toLowerCase()));
+  const isAdmin = (normalizedRole === 'admin' || normalizedRole === 'tenant_admin' || normalizedRole === 'administrador' || isSuperAdmin || isLicenseOwner) && !isCheckInTablet;
   const isApprovedFinal = isApproved || isSuperAdmin || isLicenseOwner;
 
   useEffect(() => {

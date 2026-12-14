@@ -323,12 +323,19 @@ export const UsersView = () => {
 
   const handleEditRole = (role: any) => {
     setEditingRole(role);
+    const mergedPerms: any = {
+      ...AVAILABLE_PERMISSIONS.reduce((acc, curr) => ({ ...acc, [curr.id]: false }), {} as any),
+      ...(role.permissions || {})
+    };
+    if (
+      (role.id === 'admin' || role.id === 'tenant_admin') ||
+      (role.permissions && typeof role.permissions.website !== 'boolean' && role.permissions.settings === true)
+    ) {
+      mergedPerms.website = true;
+    }
     setRoleFormData({
       name: role.name,
-      permissions: {
-        ...AVAILABLE_PERMISSIONS.reduce((acc, curr) => ({ ...acc, [curr.id]: false }), {} as any),
-        ...(role.permissions || {})
-      }
+      permissions: mergedPerms
     });
     setIsRoleModalOpen(true);
   };
